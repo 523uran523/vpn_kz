@@ -1,0 +1,74 @@
+# Сервер VPN — текущее состояние
+
+Обновлено 19.10.2026. Рабочий сервер — `212.19.134.251`. Старый
+`212.19.134.208` выведен из рабочей схемы; его история осталась только в
+`HISTORY.md`. Наличие SSH-доступа не разрешает менять службы, firewall,
+маршрутизацию, DNS, proxy или peers.
+
+## Службы и порты
+
+| Компонент | Unit | Порт |
+|---|---|---|
+| Обычный KZ VPN | `sing-box.service`, VLESS/TLS Reality | TCP 443 |
+| VK relay | `kz-vk-relay.service`, `/opt/kz-vk-tunnel` | UDP 56001 |
+| VK backend | `kz-vk-backend.service`, userspace WireGuard/sing-box | UDP 51888 |
+
+- `kz-vk-backend.service` запускается с `LoadCredential` из
+  `/etc/kz-vk-tunnel/backend.json`; `DynamicUser`, CPUQuota 50%,
+  MemoryMax 256M.
+- `kz-vk-relay.service` требует backend и запускает relay
+  `-srtp -listen <server>:56001 -connect 127.0.0.1:51888`.
+- VK backend/relay сейчас active, но **disabled at boot**. Включение
+  autostart — отдельное действие, требующее разрешения владельца.
+- Порты `443`, `56001`, `51888` защищены; не менять firewall/NAT/forwarding
+  без согласованного задания.
+- Обычный KZ VPN и VK делят VPS; не запускать тяжёлые speed/throughput тесты
+  без необходимости.
+
+## Peers
+
+- Backend: `10.77.77.1/32`.
+- Windows: `10.77.77.2/32`.
+- Android: `10.77.77.3/32`.
+- iPhone: `10.77.77.4/32` зарезервирован; iOS-разработчик — владелец сервера,
+  он может добавить peer самостоятельно.
+- MTU 1280, persistent keepalive 25. Peer'ы разных клиентов не смешивать.
+- Публичный WireGuard-ключ сервера:
+  `0hlUZGLUDvca6JVjj8OW0K9wnqkCzDNJA3x+nxyWvy4=` (публичный, не секрет).
+
+## Профили и ключи
+
+- Windows KZ: `C:\Users\523ur\VPS\Windows\kz-vps-client.json`; engine
+  `C:\Users\523ur\VPS\Windows\sing-box\sing-box.exe`.
+- Windows VK locator:
+  `VPS-Control\Transport\Diagnostic\private-location.json`; private_root —
+  защищённый пользовательский каталог, не релиз.
+- Android KZ/VK-профили импортированы в приложение 0.1.6; исходные JSON
+  остаются в защищённых каталогах.
+- Серверный `vk_call_url`, UUID, private keys, cookies и пароли не
+  публиковать и не копировать в MD/Git/отчёты. `vk_call_url` находится
+  только в приватных профилях/исходниках.
+
+## Проверки
+
+- Windows KZ и VK ранее проверены владельцем; Windows 2026.10.19.1 прошёл
+  102 offline/synthetic проверки, но live-переключение в этой сборке не
+  выполнялось.
+- Android 0.1.6 установлен и профили импортированы; живой тест KZ/VK на
+  телефоне ещё выполняет владелец.
+- Серверные службы после перехода на `.251` были active; autostart пока
+  выключен. Не считать наличие active-статуса доказательством выживания
+  после reboot.
+
+## История
+
+Старый `.208` (UniHost VM681/vm7776) больше не рабочий. Его профили, старые
+release-артефакты и macOS-handoff удалены 19.10.2026; не использовать их для
+новых подключений. Восстановление старых peers/портов не требуется.
+
+## Запреты
+
+- Не останавливать и не перезапускать службы, не менять UFW/NAT/DNS/proxy,
+  не создавать новых VK-звонков и не обходить CAPTCHA без задания.
+- Не менять SSH/sudo policy и ACL; пароль вводит владелец в штатной форме.
+- Не переносить приватные профили в проект/Git и не печатать их содержимое.

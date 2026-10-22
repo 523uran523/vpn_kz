@@ -1,0 +1,9 @@
+.tools/
+.build/
+.private/
+app/src/main/jniLibs/
+*.apk
+!Releases/**/*.apk
+*.jks
+*.keystore
+local.properties

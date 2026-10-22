@@ -1,0 +1,32 @@
+# VPN
+
+Личный проект VPN: сервер `212.19.134.251`, Windows-клиент KZ/VK, Android
+`VK Tunnel` и отдельная передача iOS.
+
+## Актуальные артефакты
+
+- Windows: `VPS-Control\Releases\2026.10.19.1\KZ-VPN.exe`
+  - KZ слева — обычный казахстанский VPN;
+  - VK справа — полный VK-режим;
+  - SHA256 `457A2B72071F0634845928AA4E78891457772D711C6BED9DE3594C1DF976A732`.
+- Android: `VPS-Control\Android\Releases\0.1.6\VK-Tunnel-0.1.6-arm64.apk`
+  - SHA256 `20626D180BDD469F1B47EE0B1C5DE25888D9BC08DFF0CE87EF1910864AD17890`.
+- iOS-передача: `VPS-Control\iPhone\HANDOFF-IPHONE-FULL.md`; iOS-разработчик
+  работает отдельно.
+
+## Документы
+
+- `AGENTS.md` — обязательные границы и правила чатов.
+- `PROJECT-CONTEXT.md` — текущая схема и состояние.
+- `Context/SERVER.md` — сервер `.251`, службы, порты, peers.
+- `Context/WINDOWS.md` — Windows reference, сборка, проверки.
+- `Context/ANDROID.md` — Android 0.1.6 и границы теста.
+- `Context/DECISIONS.md` — принятые решения.
+- `Context/HISTORY.md` — старый `.208`, старые сборки, macOS-handoff.
+
+## Безопасность
+
+Не останавливать VPN/Claude, не включать VPN на телефоне агенту, не менять
+серверные службы/firewall/DNS/proxy без задания, не публиковать пароли,
+private keys, UUID, `vk_call_url` и полные профили. Старый сервер `.208` и
+старые сборки — только история.

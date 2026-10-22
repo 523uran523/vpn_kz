@@ -1,0 +1,8 @@
+{
+  "upstream": "https://github.com/anton48/vk-turn-proxy-ios",
+  "base_commit": "a13e19e10488f13c4d0bde63a14957e31a5c1acd",
+  "local_changes": "V3 plus two-second active SRTP write bound on the owned control socket, serialized data writes, close deadline preservation and numeric stall/reconnect counters. Authentication and private config unchanged.",
+  "executable_sha256": "7F39B515075209575F35F802280DE0BF8A1FCF4E7C48FA89467763AB42983524",
+  "verification": "Offline helper, manual-auth, blocked-write and concurrent teardown tests",
+  "license": "GPL-3.0; source in ../upstream"
+}

@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "phone_peer_registered": true,
+  "changed": true,
+  "address": "10.77.77.3/32",
+  "ordinary_unchanged": true,
+  "ordinary_pid": "908",
+  "vk_backend_active": true,
+  "vk_relay_active": true,
+  "backup": "/var/backups/kz-vk-android-20261015-043800/backend.json",
+  "phone_vpn_started": false,
+  "verified": "Server configuration and service integrity only; phone VPN not activated."
+}

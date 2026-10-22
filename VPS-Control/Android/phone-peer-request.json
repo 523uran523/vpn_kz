@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "device": "TECNO AE11",
+  "android": "15",
+  "app": "VK Tunnel",
+  "app_version": "0.1.0",
+  "public_key": "3855519kElkAw9aUrZr+IhHY2GsWbCVzehn0njzp4TM=",
+  "proposed_allowed_ips": [
+    "10.77.77.3/32"
+  ],
+  "address_status": "Proposal only; must check server for conflicts before enrollment.",
+  "server_registered": false,
+  "approval_required": "Adding a peer to the existing VK backend may require restarting only kz-vk-backend.service. No existing peers, keys, ports or ordinary VPN may be removed or changed."
+}

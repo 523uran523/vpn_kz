@@ -1,0 +1,55 @@
+name: VKTunnel
+options:
+  bundleIdPrefix: local.kzvk
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+targets:
+  VKTunnel:
+    type: application
+    platform: iOS
+    sources:
+      - Sources/App
+      - Sources/Shared
+    info:
+      path: Resources/App-Info.plist
+    entitlements:
+      path: Resources/App.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.kzvk.ios
+        PRODUCT_NAME: VKTunnel
+        INFOPLIST_KEY_CFBundleDisplayName: VK Tunnel
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Shared/VKCore-Bridging-Header.h
+        HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Bridge"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Bridge"
+        OTHER_LDFLAGS: "$(inherited) -lvkcore"
+        ENABLE_BITCODE: NO
+    dependencies:
+      - target: VKTunnelExtension
+        embed: true
+  VKTunnelExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Sources/Tunnel
+      - Sources/Shared
+    info:
+      path: Resources/Tunnel-Info.plist
+    entitlements:
+      path: Resources/Tunnel.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.kzvk.ios.tunnel
+        PRODUCT_NAME: VKTunnelExtension
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Shared/VKCore-Bridging-Header.h
+        HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Bridge"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Bridge"
+        OTHER_LDFLAGS: "$(inherited) -lvkcore"
+        ENABLE_BITCODE: NO

@@ -1,0 +1,49 @@
+# --- Secrets: never commit, even in a private repo ---
+# Android development signing key
+**/.private/
+*.jks
+*.keystore
+*.p12
+*.pfx
+# Locator with owner SID and private_root path (also shipped inside the release)
+**/private-location.json
+**/pending-settings.json
+**/*.env
+**/.env
+**/.env.*
+**/.secrets/
+**/.ssh/
+**/id_ed25519*
+**/*.pem
+**/private_key*
+# Public keys are safe to keep
+!**/client-public.key
+
+# --- Toolchains and caches: regenerable, several GB ---
+VPS-Control/Android/.tools/
+VPS-Control/Transport/toolchain/
+VPS-Control/Transport/cache/
+VPS-Control/Android/.build/
+node_modules/
+**/node_modules/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# --- Build outputs: rebuilt by Build.ps1 / Build-FullV4.ps1 ---
+VPS-Control/Transport/bin/*.exe
+VPS-Control/Builds/
+
+# --- Nested VCS ---
+# upstream is a partial clone of anton48/vk-turn-proxy-ios with local changes;
+# its .git was moved to .git-upstream-history so the sources can be tracked
+# as regular files. The history folder itself stays out of the repo.
+VPS-Control/Transport/upstream/.git-upstream-history/
+
+# --- Local skill junction (points outside the repo at the dual-chat-dev KIT) ---
+.claude/
+
+# --- OS / editor noise ---
+Thumbs.db
+Desktop.ini
+*.lnk
