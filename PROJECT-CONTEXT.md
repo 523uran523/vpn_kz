@@ -1,6 +1,6 @@
 # VPN — актуальный контекст проекта
 
-Обновлено 19.10.2026. Рабочий каталог:
+Обновлено 25.10.2026. Рабочий каталог:
 `C:\Users\523ur\Documents\MyProjects\VPN`. Исходное дерево сохранено как
 `VPS-Control`, чтобы не ломать относительные пути. Это личный проект, не
 продукт SUMMY.
@@ -12,7 +12,14 @@
 - **Windows:** эталонная сборка `VPS-Control\Releases\2026.10.19.1\KZ-VPN.exe`,
   C#/WPF/.NET Framework 4. KZ — обычный VPN, VK — полный VK-режим.
 - **Android:** `local.kzvk.android` 0.1.6, arm64-v8a, minSdk 26. Профили KZ и
-  VK импортированы; тест на телефоне выполняет владелец.
+  VK импортированы; тест на телефоне выполняет владелец. Отдельно
+  устанавливается тестовая сборка `local.kzvk.android.test` («VK Tunnel
+  Test»): раздел «Подключение» (ключ активации + ссылка VK либо загрузка
+  конфигов), «Проверка сети» внизу меню, плитка в шторке, исключение
+  VK/MAX/Яндекс из туннеля.
+- **Сервис регистрации:** `VPS-Control/Server-KZVK` → на `.251` как
+  `kzvk-enroll.service` за Caddy `kzvk.212-19-134-251.sslip.io:8443`.
+  Одноразовые ключи, выдача KZ+VK профилей, bench-эндпоинты.
 - **iPhone/iOS:** отдельное направление. Передача лежит в
   `VPS-Control\iPhone\HANDOFF.md` и `HANDOFF-IPHONE-FULL.md`; iOS-разработчик —
   владелец сервера. В текущем Windows/Android cleanup iOS не менять.
@@ -53,6 +60,9 @@
   Сборка может работать offline. scrcpy 5.0.1/adb установлены отдельно для
   трансляции экрана; для самой сборки они не нужны.
 - APK development-signed/debuggable; release signing не выдавать за готовый.
+- Тестовая сборка: `Build.ps1 -AppId local.kzvk.android.test -Label "VK Tunnel Test"`,
+  результат в `Android/.build/run-<ts>/VK-Tunnel-0.1.6-test-arm64.apk`.
+  Основной 0.1.6 при этом не обновляется.
 
 ## Документы
 

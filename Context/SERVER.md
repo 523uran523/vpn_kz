@@ -12,6 +12,19 @@
 | Обычный KZ VPN | `sing-box.service`, VLESS/TLS Reality | TCP 443 |
 | VK relay | `kz-vk-relay.service`, `/opt/kz-vk-tunnel` | UDP 56001 |
 | VK backend | `kz-vk-backend.service`, userspace WireGuard/sing-box | UDP 51888 |
+| Сервис регистрации | `kzvk-enroll.service` (Python stdlib, 127.0.0.1:8099) | TCP 8443 через Caddy |
+
+- `kzvk-enroll` публикуется Caddy как `https://kzvk.212-19-134-251.sslip.io:8443`
+  (Let's Encrypt, `https_port 8443`); страница выдаёт одноразовый ключ, API
+  принимает его вместе со ссылкой VK и добавляет устройство в KZ и VK.
+- Код: `VPS-Control/Server-KZVK`; state `/var/lib/kzvk-enroll/state.json`,
+  секрет `/etc/kzvk-enroll/admin.secret` (не публиковать), бэкапы
+  `/var/backups/kzvk-enroll-*`. Активация перезапускает `sing-box.service`
+  (1–3 с) и `kz-vk-backend`, сохраняя существующие users/peers.
+- Код доступа владельца для страницы выдачи ключа — содержимое
+  `/etc/kzvk-enroll/admin.secret` (48 hex, `600 root:root`). Читается только
+  владельцем через SSH; в репозиторий, отчёты и чат не попадает. Порядок
+  действий описан в `Context/ANDROID.md`.
 
 - `kz-vk-backend.service` запускается с `LoadCredential` из
   `/etc/kz-vk-tunnel/backend.json`; `DynamicUser`, CPUQuota 50%,

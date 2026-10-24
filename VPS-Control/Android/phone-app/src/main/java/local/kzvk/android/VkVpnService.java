@@ -27,6 +27,13 @@ public final class VkVpnService extends VpnService {
     static volatile String state="idle", errorCode="", mode="VK";
     static volatile int channels=0;
     static volatile long tx=0,rx=0;
+    /** Приложения, которые владелец хочет видеть вне туннеля. */
+    private static final String[] BYPASS={
+        "com.vkontakte.android","com.vk.vkvideo","com.vk.im","ru.vk.store",
+        "ru.oneme.app","com.yandex.yamb","ru.yandex.androidkeyboard","ru.yandex.mail",
+        "ru.yandex.metro","ru.yandex.music","ru.yandex.rasp","ru.yandex.taxi",
+        "ru.yandex.telemost","ru.yandex.translate","ru.yandex.yandexmaps","ru.vkusvill",
+    };
     private final ScheduledThreadPoolExecutor worker=new ScheduledThreadPoolExecutor(1);
     private final AtomicBoolean started=new AtomicBoolean(false);
     private final AtomicBoolean ending=new AtomicBoolean(false);
@@ -54,6 +61,7 @@ public final class VkVpnService extends VpnService {
         if(!started.compareAndSet(false,true))return START_NOT_STICKY;
         ending.set(false); state="connecting"; errorCode=""; channels=0; tx=0; rx=0; lastTx=0; lastRx=0; lastPollTime=0; running=true;
         LogStore.event(this,"connect mode="+mode);
+        VpnTileService.refresh(this);
         NotificationManager manager=getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel("vpn","VK Tunnel",NotificationManager.IMPORTANCE_LOW));
         try {
@@ -81,8 +89,8 @@ public final class VkVpnService extends VpnService {
             JSONObject profile=new JSONObject(raw);
             String[] address=profile.getString("address").split("/",2);
             Builder b=new Builder().setSession("VK TCP ×4").setMtu(1280)
-                .addAddress(address[0],Integer.parseInt(address[1])).addRoute("0.0.0.0",0)
-                .addDisallowedApplication(getPackageName());
+                .addAddress(address[0],Integer.parseInt(address[1])).addRoute("0.0.0.0",0);
+            bypass(b);
             JSONArray dns=profile.getJSONArray("dns");
             for(int i=0;i<dns.length();i++)b.addDnsServer(dns.getString(i));
             if(Build.VERSION.SDK_INT>=29)b.setMetered(false);
@@ -144,6 +152,14 @@ public final class VkVpnService extends VpnService {
         connect();
     }
 
+    /** Своё приложение и мессенджеры/VK/Яндекс идут напрямую, мимо туннеля. */
+    private void bypass(Builder b){
+        try{b.addDisallowedApplication(getPackageName());}catch(Exception ignored){}
+        for(String name:BYPASS){
+            try{b.addDisallowedApplication(name);}catch(Exception ignored){}
+        }
+    }
+
     private void connectKz() throws Exception {
         String raw=ProfileStore.kzProfile(this);
         if(!NativeBridge.validateKZ(raw).isEmpty()){fail("invalid_profile");return;}
@@ -153,7 +169,8 @@ public final class VkVpnService extends VpnService {
         if(inbounds!=null)for(int i=0;i<inbounds.length();i++){JSONObject in=inbounds.getJSONObject(i);if("tun".equals(in.optString("type"))){tun=in;break;}}
         if(tun==null){fail("invalid_profile");return;}
         int mtu=tun.optInt("mtu",1500);
-        Builder b=new Builder().setSession("KZ").setMtu(mtu).addDisallowedApplication(getPackageName());
+        Builder b=new Builder().setSession("KZ").setMtu(mtu);
+        bypass(b);
         boolean hasV6=false;
         JSONArray addrs=tun.optJSONArray("address");
         if(addrs!=null)for(int i=0;i<addrs.length();i++){
@@ -243,6 +260,7 @@ public final class VkVpnService extends VpnService {
         try{NativeBridge.stop();}catch(Exception ignored){}
         if(tunnel!=null){try{tunnel.close();}catch(Exception ignored){}tunnel=null;}
         running=false;channels=0;
+        VpnTileService.refresh(this);
         LogStore.event(this,"stopped mode="+mode+(errorCode.isEmpty()?"":" error="+errorCode));
         if(!keepError){state="idle";errorCode="";}
         stopForeground(STOP_FOREGROUND_REMOVE);

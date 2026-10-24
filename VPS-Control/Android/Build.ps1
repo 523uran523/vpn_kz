@@ -65,7 +65,7 @@ if ($Label) {
     [System.IO.File]::WriteAllText($manifestForLink, $manifestText, (New-Object System.Text.UTF8Encoding($false)))
 }
 $linkArgs = @('link','-o',(Native-Path $base),'-I',(Native-Path $androidJar),'--manifest',(Native-Path $manifestForLink),'--java',(Native-Path $gen),'--min-sdk-version','26','--target-sdk-version','35','-R',(Native-Path $compiled),'--auto-add-overlay')
-if ($AppId -and $AppId -ne $manifestPackage) { $linkArgs += @('--rename-manifest-package',$AppId) }
+if ($AppId -and $AppId -ne $manifestPackage) { $linkArgs += @('--rename-manifest-package',$AppId,'--custom-package',$manifestPackage) }
 & (Join-Path $buildTools 'aapt2.exe') @linkArgs
 Assert-Exit 'Manifest/resources link'
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $appRoot 'src\main\java'),$gen -Filter '*.java' -Recurse | ForEach-Object FullName)

@@ -1,7 +1,59 @@
 # Android-клиент — текущая эталонная сборка
 
-Обновлено 19.10.2026. Перед работой читать `../AGENTS.md` и
+Обновлено 25.10.2026. Перед работой читать `../AGENTS.md` и
 `../PROJECT-CONTEXT.md`. **VPN на телефоне агент не включает и не проверяет.**
+
+## Тестовое приложение 0.1.6-test (отдельно от основного)
+
+- ApplicationId `local.kzvk.android.test`, ярлык «VK Tunnel Test», тот же
+  versionCode 7 / versionName 0.1.6, arm64-v8a.
+- Ставится рядом с `local.kzvk.android` 0.1.6 и не обновляет его: пакеты
+  разные, ключ подписи общий development.
+- Сборка: `Android/Build.ps1 -AppId local.kzvk.android.test -Label "VK Tunnel Test"`.
+  `--rename-manifest-package` меняет только applicationId; Java-пакет и JNI
+  остаются `local.kzvk.android`, поэтому `Build.ps1` дополнительно передаёт
+  `--custom-package` с исходным пакетом манифеста.
+- APK складывается в `Android/.build/run-<ts>/VK-Tunnel-0.1.6-test-arm64.apk`;
+  `.build` regenerable, в Git не входит.
+
+## Что нового в тестовой сборке
+
+- **Подключение** (раздел настроек): ключ активации + ссылка на звонок VK
+  либо готовая JSON-конфигурация. После успешной регистрации форма
+  переключается на панель «Загрузить / Скачать конфиги».
+- **Регистрация**: `EnrollClient` → `POST /api/activate` на
+  `https://kzvk.212-19-134-251.sslip.io:8443`. Ключ одноразовый, TTL 24 ч.
+  Профили KZ и VK пишутся в AndroidKeyStore-хранилище и копируются в
+  `Download/VK Tunnel/` (`kz-profile.json`, `vk-profile.json`).
+- **Проверка сети** (последний пункт меню, `BenchClient`): DNS, TCP 443,
+  TLS 443, UDP 56001, задержка/джиттер по 6 запросам, скачивание 1 МБ,
+  отправка 256 КБ. Меряется прямой канал: приложение исключено из своего VPN
+  через `addDisallowedApplication`, поэтому цифры описывают физический канал,
+  общий для KZ (TCP 443) и VK (UDP 56001). UDP-проба может вернуть «нет
+  отклика» — relay не обязан отвечать на посторонний пакет.
+- **Круглая кнопка логов** в углу раздела «Проверка сети»; отдельного пункта
+  «Логи» в меню больше нет. Журнал по-прежнему
+  `Download/VK Tunnel/vktunnel-YYYY-MM-DD.log`.
+- **Плитка в шторке** `VpnTileService` (Quick Settings): включает и выключает
+  туннель; если Android ещё не дал согласие на VPN, плитка открывает
+  приложение. Кнопка «Отключить» остаётся в уведомлении.
+- **Вне туннеля** исключены: `com.vkontakte.android`, `com.vk.vkvideo`,
+  `com.vk.im`, `ru.vk.store`, `ru.oneme.app` (MAX), Яндекс-приложения
+  (клавиатура, карты, музыка, такси, почта, метро, расписание, telemost,
+  переводчик, `com.yandex.yamb`) и `ru.vkusvill`.
+
+## Проверено 25.10.2026
+
+- Сборка и установка test-APK: `aapt2 dump badging` подтверждает
+  `package: local.kzvk.android.test`, ярлык «VK Tunnel Test», `VpnTileService`
+  с `BIND_QUICK_SETTINGS_TILE` в манифесте; основной 0.1.6 не обновлялся
+  (его `lastUpdateTime` не изменился).
+- Запуск на телефоне без падений; разделы «Подключение» и «Проверка сети»
+  отрисованы, замер выполнен: DNS 119 мс, TCP 443 92 мс, TLS 443 716 мс,
+  UDP 56001 без отклика, задержка 108 мс / джиттер 90 мс,
+  скачивание 882 Кбит/с, отправка 5.3 Мбит/с (4G, прямой канал).
+- Регистрация с телефона и включение VPN агентом **не выполнялись** — это
+  owner-тест.
 
 ## Установленная версия
 
@@ -37,6 +89,43 @@
 - `Transport/toolchain` — Go 1.26.9 восстановлен 19.10.2026.
 - `Transport/cache/modules` — Go-модули для offline-сборки; не удалять.
 
+## Сервис регистрации (KZ/VK)
+
+- Код: `VPS-Control/Server-KZVK/kzvk_enroll.py` (Python stdlib), тесты
+  `test_enroll.py` — 13/13 (`cd VPS-Control/Server-KZVK && python -m unittest test_enroll`).
+- На сервере: `/opt/kzvk-enroll/kzvk_enroll.py`, unit
+  `kzvk-enroll.service` (127.0.0.1:8099, root, `ProtectSystem=strict`),
+  маршрут Caddy `kzvk.212-19-134-251.sslip.io:8443` → 8099.
+- Эндпоинты: `/` (страница с ключом), `/healthz`, `POST /api/key` (секрет
+  владельца), `POST /api/activate`, `/api/bench/{status,ping,down,up}`.
+- Ключ `KZVK-XXXX-XXXX-XXXX`, хранится как sha256, одноразовый, TTL 24 ч;
+  лимиты 10 активных ключей и 24 устройства; антиподбор 8 неудач / 300 с на IP.
+- State `/var/lib/kzvk-enroll/state.json`, секрет
+  `/etc/kzvk-enroll/admin.secret` (не публиковать), бэкапы
+  `/var/backups/kzvk-enroll-*`.
+- **Код доступа владельца** (он же «код доступа» в форме сайта) — это
+  содержимое `/etc/kzvk-enroll/admin.secret`: 48 hex-символов, создаётся
+  `openssl rand -hex 24`, права `600 root:root`, в Git и чаты не попадает.
+  Посмотреть: `ssh -i ~/.ssh/id_ed25519 root@212.19.134.251 "cat /etc/kzvk-enroll/admin.secret"`.
+  Сверка на сервере идёт через `hmac.compare_digest`; неверный код даёт
+  `bad_secret`, 8 неудач за 300 с на IP — `too_many_attempts`.
+  Смена кода — отдельное действие владельца: перезаписать файл и
+  `systemctl restart kzvk-enroll`; без разрешения не выполнять.
+- Порядок для владельца: открыть `https://kzvk.212-19-134-251.sslip.io:8443`
+  → вставить код доступа → получить ключ `KZVK-XXXX-XXXX-XXXX` → ввести его в
+  приложении в разделе «Подключение» вместе со ссылкой на свой звонок VK.
+- Ссылка звонка принимается в домене `vk.com`, `m.vk.com`, `vk.me` и `vk.ru`
+  (`EnrollClient.normalizeCallUrl` и `validate_call_url` на сервере приводят
+  её к `vk.ru/call/join/<id>`); транспорт VK сам пересобирает ссылку на
+  `vk.ru`, поэтому хэш звонка общий. Раньше принимался только `vk.ru`, и
+  скопированная из приложения VK ссылка `vk.com` давала `invalid_call_url`.
+  Валидация идёт до расхода ключа, так что неудачная попытка ключ не сжигает.
+- Активация добавляет новый KZ-UUID в `/etc/sing-box/config.json` и
+  перезапускает `sing-box.service` (1–3 с разрыва KZ); старые users
+  сохраняются и проверяются. VK: новый peer в
+  `/etc/kz-vk-tunnel/backend.json`, свободный адрес с `10.77.77.4`,
+  перезапуск только `kz-vk-backend` (и `kz-vk-relay`, если был активен).
+
 ## Профиль и секреты
 
 JSON schema: server, `vk_call_url`, private_key, peer_public_key, address
@@ -55,7 +144,12 @@ JSON schema: server, `vk_call_url`, private_key, peer_public_key, address
 
 ## Сборка
 
-- `Android/Build.ps1` — основной build; использует `phone-app`.
+- `Android/Build.ps1` — основной build; использует `phone-app`. Параметры
+  `-AppId`, `-Label`, `-SkipNative`; без `-SkipNative` собирается
+  `libkzvk.so` (Go 1.26.9, NDK 27.2, offline).
+- `-AppId` добавляет `--rename-manifest-package <id> --custom-package
+  <пакет манифеста>`; без второго флага R.java попал бы в новый пакет и
+  javac не нашёл бы `R`.
 - `Android/Check-Java.ps1`, `Install-Tools.ps1` — вспомогательные.
   `Install-Tools.ps1` скачивает JDK/SDK/NDK в `.tools`; текущий комплект уже
   установлен.

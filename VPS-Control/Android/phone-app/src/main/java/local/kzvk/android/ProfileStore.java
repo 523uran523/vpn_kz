@@ -91,6 +91,10 @@ final class ProfileStore {
         if(error!=null && !error.isEmpty())throw new Exception("invalid_profile");
         write(c,"kzprofile",raw.trim());
     }
+    static synchronized String publicKey(Context c) throws Exception {
+        ensureIdentity(c);
+        return new JSONObject(read(c,"identity")).getString("public_key");
+    }
     static synchronized String profile(Context c) throws Exception { return read(c,"profile"); }
     static synchronized boolean hasProfile(Context c) { return file(c,"profile").isFile(); }
     static synchronized String kzProfile(Context c) throws Exception { return read(c,"kzprofile"); }

@@ -17,9 +17,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -188,8 +190,10 @@ public final class MainActivity extends Activity {
         card.addView(title);
 
         LinearLayout.LayoutParams rowGap=new LinearLayout.LayoutParams(-1,-2);rowGap.setMargins(0,dp(12),0,0);
-        View importRow=settingsRow(R.drawable.ic_import,0xFF4C8DFF,0xFF2563EB,"Загрузка конфигов","JSON-профиль VK Tunnel или sing-box",null);
-        card.addView(importRow,rowGap);
+        boolean enrolled=ProfileStore.hasKzProfile(this)&&ProfileStore.hasProfile(this);
+        View connectRow=settingsRow(R.drawable.ic_key,0xFF8B5CF6,0xFF6D28D9,"Подключение",
+            enrolled?"Профили KZ и VK получены":"Ключ активации, ссылка VK или файл конфигурации",null);
+        card.addView(connectRow,rowGap);
 
         final MiniToggleView toggle=new MiniToggleView(this);
         toggle.setLayoutParams(new LinearLayout.LayoutParams(dp(52),dp(30)));
@@ -198,15 +202,15 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams autoGap=new LinearLayout.LayoutParams(-1,-2);autoGap.setMargins(0,dp(10),0,0);
         card.addView(autoRow,autoGap);
 
-        View logsRow=settingsRow(R.drawable.ic_logs,0xFF6E8DB8,0xFF42597B,"Логи","Download/VK Tunnel · автоочистка раз в сутки",null);
-        LinearLayout.LayoutParams logsGap=new LinearLayout.LayoutParams(-1,-2);logsGap.setMargins(0,dp(10),0,0);
-        card.addView(logsRow,logsGap);
+        View benchRow=settingsRow(R.drawable.ic_speed,0xFFF59E0B,0xFFD97706,"Проверка сети","Прямой канал: задержка, DNS, скорость",null);
+        LinearLayout.LayoutParams benchGap=new LinearLayout.LayoutParams(-1,-2);benchGap.setMargins(0,dp(10),0,0);
+        card.addView(benchRow,benchGap);
 
         final AlertDialog dialog=new AlertDialog.Builder(this).setView(card).create();
-        importRow.setOnClickListener(v->{dialog.dismiss();pickProfile();});
+        connectRow.setOnClickListener(v->{dialog.dismiss();showConnectionDialog();});
+        benchRow.setOnClickListener(v->{dialog.dismiss();showBenchDialog();});
         autoRow.setOnClickListener(v->setAutoMode(!ProfileStore.autoMode(this),toggle));
         toggle.setOnToggleListener(value->setAutoMode(value,toggle));
-        logsRow.setOnClickListener(v->{dialog.dismiss();openLogsFolder();});
         dialog.show();
         if(dialog.getWindow()!=null){
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -235,6 +239,235 @@ public final class MainActivity extends Activity {
             row.addView(chevron,new LinearLayout.LayoutParams(dp(22),dp(30)));
         }
         return row;
+    }
+    private LinearLayout dialogCard(String heading){
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF17263D,0xFF0D182A});
+        bg.setCornerRadius(dp(22));bg.setStroke(dp(1),0xFF2A3D58);
+        card.setBackground(bg);card.setPadding(dp(18),dp(18),dp(18),dp(18));card.setMinimumWidth(dp(300));
+        TextView title=new TextView(this);title.setText(heading);title.setTextSize(12);title.setLetterSpacing(0.18f);
+        title.setTextColor(0xFF7C93B1);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        card.addView(title);
+        return card;
+    }
+    private TextView fieldLabel(String text){
+        TextView label=new TextView(this);label.setText(text);label.setTextSize(12);label.setTextColor(0xFF9FB2CC);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,dp(14),0,dp(6));
+        label.setLayoutParams(params);
+        return label;
+    }
+    private EditText field(String hint,int inputType){
+        EditText input=new EditText(this);input.setHint(hint);input.setTextSize(14);input.setInputType(inputType);
+        input.setTextColor(0xFFE7EEF8);input.setHintTextColor(0xFF61738D);
+        GradientDrawable bg=new GradientDrawable();bg.setColor(0xFF0F1B2E);bg.setCornerRadius(dp(12));bg.setStroke(dp(1),0xFF2A3D58);
+        input.setBackground(bg);input.setPadding(dp(12),dp(12),dp(12),dp(12));
+        input.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(48)));
+        return input;
+    }
+    private TextView note(String text,int color){
+        TextView view=new TextView(this);view.setText(text);view.setTextSize(12);view.setTextColor(color);view.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,dp(10),0,0);
+        view.setLayoutParams(params);
+        return view;
+    }
+    private TextView action(String text,int top,int bottom){
+        TextView button=new TextView(this);button.setText(text);button.setTextSize(15);button.setGravity(Gravity.CENTER);
+        button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));button.setTextColor(0xFFFFFFFF);
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{top,bottom});
+        bg.setCornerRadius(dp(12));button.setBackground(bg);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,dp(48));params.setMargins(0,dp(18),0,0);
+        button.setLayoutParams(params);button.setClickable(true);button.setFocusable(true);
+        return button;
+    }
+    /** Раздел «Подключение»: либо регистрация по ключу, либо готовые конфиги. */
+    private void showConnectionDialog(){
+        LinearLayout card=dialogCard("ПОДКЛЮЧЕНИЕ");
+
+        final LinearLayout enrollForm=new LinearLayout(this);enrollForm.setOrientation(LinearLayout.VERTICAL);
+        enrollForm.addView(note("Получите ключ на сайте, вставьте его здесь вместе со ссылкой на свой звонок VK. Ключ одноразовый.",0xFF7C93B1));
+
+        enrollForm.addView(fieldLabel("КЛЮЧ АКТИВАЦИИ"));
+        final EditText keyInput=field("KZVK-XXXX-XXXX-XXXX",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        enrollForm.addView(keyInput);
+
+        enrollForm.addView(fieldLabel("ССЫЛКА НА ЗВОНОК VK"));
+        final EditText linkInput=field("https://vk.com/call/join/…",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        enrollForm.addView(linkInput);
+
+        final TextView status=note("",0xFF9FB2CC);
+        enrollForm.addView(status);
+
+        final TextView submit=action("Зарегистрировать",0xFF4C8DFF,0xFF2563EB);
+        enrollForm.addView(submit);
+        final TextView openSite=action("Получить ключ на сайте",0xFF24344E,0xFF17263D);
+        LinearLayout.LayoutParams siteParams=new LinearLayout.LayoutParams(-1,dp(46));siteParams.setMargins(0,dp(10),0,0);
+        openSite.setLayoutParams(siteParams);openSite.setTextColor(0xFF9FB2CC);
+        enrollForm.addView(openSite);
+        card.addView(enrollForm);
+
+        final LinearLayout configPane=new LinearLayout(this);configPane.setOrientation(LinearLayout.VERTICAL);
+        final TextView configNote=note("",0xFF9FB2CC);
+        configPane.addView(configNote);
+
+        LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams buttonsParams=new LinearLayout.LayoutParams(-1,-2);buttonsParams.setMargins(0,dp(18),0,0);
+        buttons.setLayoutParams(buttonsParams);
+        final TextView load=action("Загрузить",0xFF4C8DFF,0xFF2563EB);
+        LinearLayout.LayoutParams loadParams=new LinearLayout.LayoutParams(0,dp(48),1f);loadParams.setMargins(0,0,dp(6),0);
+        load.setLayoutParams(loadParams);
+        final TextView download=action("Скачать конфиги",0xFF24344E,0xFF17263D);
+        LinearLayout.LayoutParams downloadParams=new LinearLayout.LayoutParams(0,dp(48),1f);downloadParams.setMargins(dp(6),0,0,0);
+        download.setLayoutParams(downloadParams);download.setTextColor(0xFF9FB2CC);
+        buttons.addView(load);buttons.addView(download);
+        configPane.addView(buttons);
+
+        final TextView again=note("Ввести новый ключ",0xFF61738D);
+        again.setGravity(Gravity.CENTER);again.setClickable(true);
+        configPane.addView(again);
+        card.addView(configPane);
+
+        final AlertDialog dialog=new AlertDialog.Builder(this).setView(card).create();
+        final Runnable showConfig=new Runnable(){public void run(){
+            enrollForm.setVisibility(View.GONE);configPane.setVisibility(View.VISIBLE);
+            boolean hasKz=ProfileStore.hasKzProfile(MainActivity.this),hasVk=ProfileStore.hasProfile(MainActivity.this);
+            configNote.setTextColor(0xFF9FB2CC);
+            configNote.setText(hasKz&&hasVk?"Профили KZ и VK готовы. «Скачать конфиги» сохранит копии в Download/VK Tunnel.":
+                "Профили получены не полностью. Загрузите JSON-файл конфигурации.");
+        }};
+        final Runnable showForm=new Runnable(){public void run(){
+            enrollForm.setVisibility(View.VISIBLE);configPane.setVisibility(View.GONE);
+        }};
+        if(ProfileStore.hasKzProfile(this)&&ProfileStore.hasProfile(this))showConfig.run();else showForm.run();
+
+        again.setOnClickListener(v->showForm.run());
+        openSite.setOnClickListener(v->openEnrollSite());
+        load.setOnClickListener(v->{dialog.dismiss();pickProfile();});
+        download.setOnClickListener(v->saveProfiles(configNote));
+        submit.setOnClickListener(v->{
+            String key=keyInput.getText().toString().trim().toUpperCase(Locale.US);
+            String link=linkInput.getText().toString().trim();
+            if(!EnrollClient.validKey(key)){status.setText("Ключ должен выглядеть как KZVK-XXXX-XXXX-XXXX.");status.setTextColor(0xFFFF8F8F);return;}
+            if(!EnrollClient.validCallUrl(link)){status.setText("Нужна ссылка вида https://vk.com/call/join/…");status.setTextColor(0xFFFF8F8F);return;}
+            submit.setEnabled(false);submit.setAlpha(0.6f);submit.setText("Регистрируем…");
+            status.setTextColor(0xFF9FB2CC);status.setText("Сервер добавит это устройство в KZ и VK. KZ перезапустится на 1–3 секунды.");
+            final String deviceName=deviceName();
+            io.execute(()->{
+                String error=null;String address="";String kzPath="";String vkPath="";
+                try {
+                    EnrollClient.Enrolled result=EnrollClient.activate(key,link,ProfileStore.publicKey(this),deviceName);
+                    ProfileStore.importKzProfile(this,result.kzProfile);
+                    ProfileStore.importProfile(this,result.vkProfile);
+                    address=result.address;
+                    kzPath=EnrollClient.saveCopy(this,"kz-profile.json",result.kzProfile);
+                    vkPath=EnrollClient.saveCopy(this,"vk-profile.json",result.vkProfile);
+                    LogStore.event(this,"enrolled address "+address);
+                } catch(EnrollClient.Failure failure){error=EnrollClient.message(failure.code);LogStore.event(this,"enroll failed "+failure.code);}
+                catch(Exception|LinkageError e){error="Не удалось сохранить профили.";}
+                final String problem=error,finalAddress=address,finalKz=kzPath,finalVk=vkPath;
+                runOnUiThread(()->{
+                    submit.setEnabled(true);submit.setAlpha(1f);submit.setText("Зарегистрировать");
+                    if(problem!=null){status.setText(problem);status.setTextColor(0xFFFF8F8F);return;}
+                    keyInput.setText("");linkInput.setText("");
+                    modeInitialized=false;render();
+                    showConfig.run();
+                    configNote.setTextColor(0xFF34D399);
+                    configNote.setText("Готово. Адрес устройства "+finalAddress+". Ключ больше не действует."
+                        +(finalKz!=null||finalVk!=null?" Копии уже сохранены в Download/VK Tunnel.":""));
+                });
+            });
+        });
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(dp(340),-2);
+        }
+    }
+    private void saveProfiles(TextView status){
+        io.execute(()->{
+            String message;
+            try {
+                String kzPath=EnrollClient.saveCopy(this,"kz-profile.json",ProfileStore.kzProfile(this));
+                String vkPath=EnrollClient.saveCopy(this,"vk-profile.json",ProfileStore.profile(this));
+                boolean ok=kzPath!=null&&vkPath!=null;
+                LogStore.event(this,"profiles saved kz="+(kzPath!=null)+" vk="+(vkPath!=null));
+                message=ok?"Профили сохранены в Download/VK Tunnel.":"Не удалось сохранить копии профилей.";
+                final String text=message;
+                runOnUiThread(()->{status.setTextColor(ok?0xFF34D399:0xFFFF8F8F);status.setText(text);});
+            } catch(Exception e) {
+                runOnUiThread(()->{status.setTextColor(0xFFFF8F8F);status.setText("Профили ещё не получены.");});
+            }
+        });
+    }
+    private String deviceName(){
+        String model=Build.MODEL==null?"":Build.MODEL.trim();
+        return model.isEmpty()?"android":model;
+    }
+    private void openEnrollSite(){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(EnrollClient.SITE)));}
+        catch(Exception ignored){new AlertDialog.Builder(this).setTitle("Сайт регистрации").setMessage(EnrollClient.SITE).setPositiveButton("Понятно",null).show();}
+    }
+    /** Минималистичная круглая кнопка журнала в углу раздела. */
+    private View logButton(){
+        ImageView button=new ImageView(this);button.setImageResource(R.drawable.ic_logs);
+        button.setColorFilter(0xFF7C93B1);button.setPadding(dp(8),dp(8),dp(8),dp(8));
+        GradientDrawable bg=new GradientDrawable();bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xFF0F1B2E);bg.setStroke(dp(1),0xFF2A3D58);
+        button.setBackground(bg);button.setClickable(true);button.setFocusable(true);
+        button.setContentDescription("Логи");
+        button.setOnClickListener(v->openLogsFolder());
+        return button;
+    }
+    private void showBenchDialog(){
+        LinearLayout card=dialogCard("ПРОВЕРКА СЕТИ");
+        View logs=logButton();
+        LinearLayout.LayoutParams logsParams=new LinearLayout.LayoutParams(dp(34),dp(34));
+        logsParams.setMargins(0,dp(10),0,0);
+        card.addView(logs,logsParams);
+        card.addView(note("Прямой канал: приложение исключено из своего VPN, поэтому замер идёт мимо туннеля. Один и тот же канал используется режимами KZ (TCP 443) и VK (UDP 56001).",0xFF7C93B1));
+
+        final TextView result=note("Нажмите «Начать проверку».",0xFF9FB2CC);
+        card.addView(result);
+
+        final TextView run=action("Начать проверку",0xFFF59E0B,0xFFD97706);
+        card.addView(run);
+        final TextView close=action("Закрыть",0xFF24344E,0xFF17263D);
+        LinearLayout.LayoutParams closeParams=new LinearLayout.LayoutParams(-1,dp(46));closeParams.setMargins(0,dp(10),0,0);
+        close.setLayoutParams(closeParams);close.setTextColor(0xFF9FB2CC);
+        card.addView(close);
+
+        final AlertDialog dialog=new AlertDialog.Builder(this).setView(card).create();
+        close.setOnClickListener(v->dialog.dismiss());
+        run.setOnClickListener(v->{
+            run.setEnabled(false);run.setAlpha(0.6f);run.setText("Проверяем…");
+            result.setTextColor(0xFF9FB2CC);result.setText("Подготовка…");
+            io.execute(()->{
+                BenchClient.Result measured=BenchClient.run(stage->runOnUiThread(()->result.setText(stage)));
+                LogStore.event(this,"bench rtt="+measured.rttMs+" jitter="+measured.jitterMs+" down="+measured.downBps+" up="+measured.upBps+(measured.error.isEmpty()?"":" error="+measured.error));
+                runOnUiThread(()->{
+                    run.setEnabled(true);run.setAlpha(1f);run.setText("Повторить проверку");
+                    if(!measured.error.isEmpty()){
+                        result.setTextColor(0xFFFF8F8F);
+                        result.setText("Проверка не завершена: "+measured.error);
+                        return;
+                    }
+                    result.setTextColor(0xFFE7EEF8);
+                    StringBuilder text=new StringBuilder();
+                    text.append("DNS: ").append(BenchClient.latency(measured.dnsMs)).append('\n');
+                    text.append("TCP 443 (KZ): ").append(BenchClient.latency(measured.tcp443Ms)).append('\n');
+                    text.append("TLS 443 (KZ): ").append(BenchClient.latency(measured.tlsMs)).append('\n');
+                    text.append("UDP 56001 (VK): ").append(measured.udpVkMs<0?"нет отклика":BenchClient.latency(measured.udpVkMs)).append('\n');
+                    text.append("Задержка: ").append(BenchClient.latency(measured.rttMs)).append(" · джиттер ").append(BenchClient.latency(measured.jitterMs)).append('\n');
+                    text.append("Скачивание: ").append(BenchClient.speed(measured.downBps)).append(" (").append(BenchClient.volume(measured.downBytes)).append(")\n");
+                    text.append("Отправка: ").append(BenchClient.speed(measured.upBps)).append(" (").append(BenchClient.volume(measured.upBytes)).append(')');
+                    result.setText(text.toString());
+                });
+            });
+        });
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(dp(340),-2);
+        }
     }
     private void setAutoMode(boolean value,MiniToggleView toggle){
         ProfileStore.setAutoMode(this,value);

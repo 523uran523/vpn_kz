@@ -1,0 +1,21 @@
+[Unit]
+Description=KZ/VK enrollment service (one-time activation keys)
+Documentation=file:///opt/kzvk-enroll/kzvk_enroll.py
+After=network-online.target sing-box.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /opt/kzvk-enroll/kzvk_enroll.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/etc/sing-box /etc/kz-vk-tunnel /var/lib/kzvk-enroll /var/backups /run/lock
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+
+[Install]
+WantedBy=multi-user.target
