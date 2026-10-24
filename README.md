@@ -9,8 +9,10 @@
   - KZ слева — обычный казахстанский VPN;
   - VK справа — полный VK-режим;
   - SHA256 `457A2B72071F0634845928AA4E78891457772D711C6BED9DE3594C1DF976A732`.
-- Android: `VPS-Control\Android\Releases\0.1.6\VK-Tunnel-0.1.6-arm64.apk`
-  - SHA256 `20626D180BDD469F1B47EE0B1C5DE25888D9BC08DFF0CE87EF1910864AD17890`.
+- Android: `VPS-Control\Android\Releases\0.1.7\VK-Tunnel-0.1.7-arm64.apk`
+  - SHA256 `813B14621AABD041F36EDDD3AC48A32BECBD600D121DE939D3F9C511A4B52487`;
+  - регистрация по одноразовому ключу, «Проверка сети», плитка в шторке;
+  - 0.1.6 (`Releases\0.1.6`) остаётся как immutable-артефакт.
 - Android test: `local.kzvk.android.test` («VK Tunnel Test») — собирается
   `Build.ps1 -AppId local.kzvk.android.test -Label "VK Tunnel Test"`, ставится
   рядом с 0.1.6 и не заменяет его.

@@ -18,8 +18,9 @@
    запущен и заблокирован. Не останавливать VPN ради удаления; новый ярлык
    указывает на release 2026.10.19.1, старый каталог удаляется после
    перезапуска.
-5. **Android reference:** 0.1.6, package `local.kzvk.android`, APK в
-   `Android\Releases\0.1.6`. UI `ModeSwitchView` уже использует `VK`/`KZ`;
+5. **Android reference:** 0.1.7, package `local.kzvk.android`, APK в
+   `Android\Releases\0.1.7` (0.1.6 сохранена как immutable-артефакт).
+   UI `ModeSwitchView` уже использует `VK`/`KZ`;
    Windows-баг на Android не переносится. Тест на телефоне — только владелец.
 6. **iPhone:** отдельное направление. Полная передача —
    `VPS-Control/iPhone/HANDOFF-IPHONE-FULL.md`; iOS-разработчик — владелец
@@ -42,8 +43,9 @@
     `2026-10-18*`, `2026-10-19-new-server` удалены. Каталог
     `Builds\2026-10-19-new-server-v2` остаётся только пока запущен старый EXE;
     после закрытия приложения его нужно удалить.
-11. **Single Android reference:** `Android\Releases\0.1.6`; старые 0.1.0 и
-    0.1.1 удалены; `.build` очищен после копирования APK.
+11. **Single Android reference:** `Android\Releases\0.1.7`; 0.1.6 сохранена
+    как предыдущий immutable-артефакт, старые 0.1.0 и 0.1.1 удалены; `.build`
+    очищен после копирования APK.
 12. **History only in MD:** старый сервер `.208`, старые версии, macOS-handoff
     и причины замены перечислены в `HISTORY.md`; бинарные архивы не
     сохраняются.

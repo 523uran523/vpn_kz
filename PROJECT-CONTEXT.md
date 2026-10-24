@@ -11,7 +11,7 @@
   VK — userspace WireGuard + TURN-relay (`443`, `56001`, `51888`).
 - **Windows:** эталонная сборка `VPS-Control\Releases\2026.10.19.1\KZ-VPN.exe`,
   C#/WPF/.NET Framework 4. KZ — обычный VPN, VK — полный VK-режим.
-- **Android:** `local.kzvk.android` 0.1.6, arm64-v8a, minSdk 26. Профили KZ и
+- **Android:** `local.kzvk.android` 0.1.7, arm64-v8a, minSdk 26. Профили KZ и
   VK импортированы; тест на телефоне выполняет владелец. Отдельно
   устанавливается тестовая сборка `local.kzvk.android.test` («VK Tunnel
   Test»): раздел «Подключение» (ключ активации + ссылка VK либо загрузка
@@ -46,12 +46,14 @@
   `2026.10.19.1`). Runtime-файлы копируются из `Transport/bin` и
   `Transport/Diagnostic`.
 
-## Android 0.1.6
+## Android 0.1.7
 
-- APK: `VPS-Control\Android\Releases\0.1.6\VK-Tunnel-0.1.6-arm64.apk`,
-  16 114 568 байт.
-- SHA256: `20626D180BDD469F1B47EE0B1C5DE25888D9BC08DFF0CE87EF1910864AD17890`.
-- versionName `0.1.6`, versionCode `7`, package `local.kzvk.android`.
+- APK: `VPS-Control\Android\Releases\0.1.7\VK-Tunnel-0.1.7-arm64.apk`,
+  16 131 092 байта.
+- SHA256: `813B14621AABD041F36EDDD3AC48A32BECBD600D121DE939D3F9C511A4B52487`.
+- versionName `0.1.7`, versionCode `8`, package `local.kzvk.android`.
+- 0.1.6 остаётся в `Releases\0.1.6` как immutable-артефакт; 0.1.7 поставлена
+  поверх неё с сохранением данных и профилей.
 - KZ/VK-профили импортированы. Агент не включал VPN на телефоне. Владелец
   должен сам проверить KZ на Wi-Fi и VK на мобильной сети.
 - Исходники: `Android/phone-app`, `Android/native`; development signing key:

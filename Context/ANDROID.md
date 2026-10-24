@@ -5,10 +5,11 @@
 
 ## Тестовое приложение 0.1.6-test (отдельно от основного)
 
-- ApplicationId `local.kzvk.android.test`, ярлык «VK Tunnel Test», тот же
-  versionCode 7 / versionName 0.1.6, arm64-v8a.
-- Ставится рядом с `local.kzvk.android` 0.1.6 и не обновляет его: пакеты
-  разные, ключ подписи общий development.
+- ApplicationId `local.kzvk.android.test`, ярлык «VK Tunnel Test», arm64-v8a;
+  versionCode/versionName берутся из того же манифеста, что и у основного
+  приложения (сейчас 8 / 0.1.7).
+- Ставится рядом с `local.kzvk.android` и не обновляет его: пакеты разные,
+  ключ подписи общий development.
 - Сборка: `Android/Build.ps1 -AppId local.kzvk.android.test -Label "VK Tunnel Test"`.
   `--rename-manifest-package` меняет только applicationId; Java-пакет и JNI
   остаются `local.kzvk.android`, поэтому `Build.ps1` дополнительно передаёт
@@ -58,12 +59,15 @@
 ## Установленная версия
 
 - Приложение: `VK Tunnel`, package `local.kzvk.android`.
-- versionName `0.1.6`, versionCode `7`, minSdk 26 (Android 8), targetSdk 35,
+- versionName `0.1.7`, versionCode `8`, minSdk 26 (Android 8), targetSdk 35,
   arm64-v8a.
-- APK: `VPS-Control\Android\Releases\0.1.6\VK-Tunnel-0.1.6-arm64.apk`,
-  16 114 568 байт.
-- SHA256: `20626D180BDD469F1B47EE0B1C5DE25888D9BC08DFF0CE87EF1910864AD17890`.
-- Рядом `.idsig`; APK development-signed/debuggable.
+- APK: `VPS-Control\Android\Releases\0.1.7\VK-Tunnel-0.1.7-arm64.apk`,
+  16 131 092 байта.
+- SHA256: `813B14621AABD041F36EDDD3AC48A32BECBD600D121DE939D3F9C511A4B52487`.
+- APK development-signed/debuggable.
+- Обновление поставлено поверх 0.1.6 (`adb install -r`): данные, профили в
+  AndroidKeyStore и `no_backup` сохранились. Предыдущая 0.1.6 остаётся в
+  `Releases\0.1.6` и в Git как immutable-артефакт.
 
 Профили KZ и VK импортированы в приложение. Агент не нажимал Connect и не
 выполнял сетевых испытаний. Владелец должен сам включить VPN на телефоне и
@@ -158,7 +162,7 @@ JSON schema: server, `vk_call_url`, private_key, peer_public_key, address
 - Для PowerShell-скриптов Android может требоваться PowerShell 7; не
   подменять toolchain и не запускать сборку без задачи.
 - `Android/.build` — regenerable cache; в эталонном дереве его нет.
-- Не перезаписывать `Releases/0.1.6`.
+- Не перезаписывать `Releases/0.1.6` и `Releases/0.1.7`: это immutable-артефакты.
 
 ## scrcpy / USB
 
