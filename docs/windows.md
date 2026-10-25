@@ -6,11 +6,11 @@
 
 ## Эталон
 
-- EXE: `VPS-Control\Releases\2026.10.19.1\KZ-VPN.exe`.
+- EXE: `windows\releases\2026.10.19.1\KZ-VPN.exe`.
 - Версия: `2026.10.19.1`; размер 270 848 байт.
 - SHA256: `457A2B72071F0634845928AA4E78891457772D711C6BED9DE3594C1DF976A732`.
 - Ярлык: `C:\Users\523ur\OneDrive\Desktop\KZ.lnk`, рабочая папка
-  `C:\Users\523ur\Documents\MyProjects\VPN\VPS-Control`.
+  `C:\Users\523ur\Documents\MyProjects\VPN\windows`.
 - Runtime рядом: `Transport\bin`, `Transport\Diagnostic`, `Transport\LICENSE`,
   `README.txt`, `release-manifest.json`.
 

@@ -17,14 +17,14 @@
 - `kzvk-enroll` публикуется Caddy как `https://kzvk.212-19-134-251.sslip.io:8443`
   (Let's Encrypt, `https_port 8443`); страница выдаёт одноразовый ключ, API
   принимает его вместе со ссылкой VK и добавляет устройство в KZ и VK.
-- Код: `VPS-Control/Server-KZVK`; state `/var/lib/kzvk-enroll/state.json`,
+- Код: `server/enrollment`; state `/var/lib/kzvk-enroll/state.json`,
   секрет `/etc/kzvk-enroll/admin.secret` (не публиковать), бэкапы
   `/var/backups/kzvk-enroll-*`. Активация перезапускает `sing-box.service`
   (1–3 с) и `kz-vk-backend`, сохраняя существующие users/peers.
 - Код доступа владельца для страницы выдачи ключа — содержимое
   `/etc/kzvk-enroll/admin.secret` (48 hex, `600 root:root`). Читается только
   владельцем через SSH; в репозиторий, отчёты и чат не попадает. Порядок
-  действий описан в `Context/ANDROID.md`.
+  действий описан в `docs/android.md`.
 
 - `kz-vk-backend.service` запускается с `LoadCredential` из
   `/etc/kz-vk-tunnel/backend.json`; `DynamicUser`, CPUQuota 50%,
@@ -49,12 +49,25 @@
 - Публичный WireGuard-ключ сервера:
   `0hlUZGLUDvca6JVjj8OW0K9wnqkCzDNJA3x+nxyWvy4=` (публичный, не секрет).
 
+## Выдача ключей
+
+- Сервис: `kzvk-enroll.service`, Python stdlib, слушает 127.0.0.1:8099,
+  публикуется через Caddy как HTTPS:8443.
+- Ключ активации: `KZVK-XXXX-XXXX-XXXX`, хранится как sha256, одноразовый,
+  TTL 24 ч; лимиты 10 активных ключей и 24 устройства; антиподбор 8 неудач
+  за 300 с на IP.
+- `admin.secret` — 48 hex, `600 root:root`, используется только владельцем
+  для выдачи ключа; не печатать и не публиковать.
+- Активация добавляет KZ-UUID в sing-box и peer WireGuard в backend, сохраняя
+  существующие users/peers; перезапускает `sing-box.service` (1–3 с) и
+  `kz-vk-backend`, а relay — если был активен.
+
 ## Профили и ключи
 
 - Windows KZ: `C:\Users\523ur\VPS\Windows\kz-vps-client.json`; engine
   `C:\Users\523ur\VPS\Windows\sing-box\sing-box.exe`.
 - Windows VK locator:
-  `VPS-Control\Transport\Diagnostic\private-location.json`; private_root —
+  `transport\Diagnostic\private-location.json`; private_root —
   защищённый пользовательский каталог, не релиз.
 - Android KZ/VK-профили импортированы в приложение 0.1.7; исходные JSON
   остаются в защищённых каталогах.

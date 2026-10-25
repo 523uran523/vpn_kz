@@ -1,7 +1,7 @@
 param([string]$OutputFile)
 $ErrorActionPreference = 'Stop'
 $appRoot = Split-Path -Parent $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($OutputFile)) { $OutputFile = Join-Path $appRoot 'KZ-VPN.exe' }
+if ([string]::IsNullOrWhiteSpace($OutputFile)) { $OutputFile = Join-Path $PSScriptRoot 'KZ-VPN.exe' }
 $OutputFile = [IO.Path]::GetFullPath($OutputFile)
 $outputFolder = Split-Path -Parent $OutputFile
 if (-not (Test-Path -LiteralPath $outputFolder)) { New-Item -ItemType Directory -Path $outputFolder | Out-Null }
@@ -14,9 +14,9 @@ $references = @(
  'C:\Windows\Microsoft.NET\assembly\GAC_MSIL\System.Numerics\v4.0_4.0.0.0__b77a5c561934e089\System.Numerics.dll',
  'System.Management.dll', 'System.Xml.Linq.dll', 'System.Web.Extensions.dll'
 )
-$options = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', "/out:$OutputFile", "/win32icon:$appRoot\Design\kz-app-icon.ico", "/resource:$appRoot\Design\kz-app-icon.ico,KzIcon.ico", "/resource:$PSScriptRoot\Theme.xaml,KzTheme.xaml")
+$options = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', "/out:$OutputFile", "/win32icon:$PSScriptRoot\design\kz-app-icon.ico", "/resource:$PSScriptRoot\design\kz-app-icon.ico,KzIcon.ico", "/resource:$PSScriptRoot\Theme.xaml,KzTheme.xaml")
 $options += $references | ForEach-Object { '/r:' + $_ }
-$options += @("$PSScriptRoot\Settings.cs", "$PSScriptRoot\Core.cs", "$PSScriptRoot\Ui.cs", "$PSScriptRoot\Main.cs", "$PSScriptRoot\ModeSwitch.cs", "$PSScriptRoot\VkDiagnosticRunner.cs", "$PSScriptRoot\VkTestWindow.cs", "$PSScriptRoot\ReleaseInfo.cs", "$appRoot\Transport\Diagnostic\ProcessHost.cs")
+$options += @("$PSScriptRoot\Settings.cs", "$PSScriptRoot\Core.cs", "$PSScriptRoot\Ui.cs", "$PSScriptRoot\Main.cs", "$PSScriptRoot\ModeSwitch.cs", "$PSScriptRoot\VkDiagnosticRunner.cs", "$PSScriptRoot\VkTestWindow.cs", "$PSScriptRoot\ReleaseInfo.cs", "$appRoot\transport\Diagnostic\ProcessHost.cs")
 $options += @("$PSScriptRoot\VkRuntime.cs", "$PSScriptRoot\VkFullProfile.cs", "$PSScriptRoot\NetworkGuard.cs", "$PSScriptRoot\VkNetworkChecks.cs")
 $options += "$PSScriptRoot\FilePathSafety.cs"
 $options += "$PSScriptRoot\VkBrowserProxy.cs"

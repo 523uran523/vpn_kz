@@ -1,33 +1,33 @@
 $ErrorActionPreference = 'Stop'
 $appRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$releaseRoot = Join-Path $appRoot 'Releases\2026.10.25.1'
+$releaseRoot = Join-Path $PSScriptRoot 'releases\2026.10.25.1'
 if (Test-Path -LiteralPath $releaseRoot) { throw 'Release already exists. Preserve it; use a new release version.' }
 New-Item -ItemType Directory -Path $releaseRoot | Out-Null
 & (Join-Path $PSScriptRoot 'Build.ps1') -OutputFile (Join-Path $releaseRoot 'KZ-VPN.exe')
-foreach ($subdir in @('Transport\Diagnostic','Transport\bin')) { New-Item -ItemType Directory -Path (Join-Path $releaseRoot $subdir) | Out-Null }
+foreach ($subdir in @('transport\Diagnostic','transport\bin')) { New-Item -ItemType Directory -Path (Join-Path $releaseRoot $subdir) | Out-Null }
 $runtime = @(
- 'Transport\Diagnostic\Common.ps1',
- 'Transport\Diagnostic\Start-Diagnostic.ps1',
- 'Transport\Diagnostic\ProcessHost.cs',
- 'Transport\Diagnostic\private-location.json',
- 'Transport\bin\kz-vk-transport.exe',
- 'Transport\bin\build-manifest.json',
- 'Transport\bin\kz-vk-full-transport.exe',
- 'Transport\bin\full-build-manifest.json'
+ 'transport\Diagnostic\Common.ps1',
+ 'transport\Diagnostic\Start-Diagnostic.ps1',
+ 'transport\Diagnostic\ProcessHost.cs',
+ 'transport\Diagnostic\private-location.json',
+ 'transport\bin\kz-vk-transport.exe',
+ 'transport\bin\build-manifest.json',
+ 'transport\bin\kz-vk-full-transport.exe',
+ 'transport\bin\full-build-manifest.json'
 )
 foreach ($relative in $runtime) {
     $source = Join-Path $appRoot $relative
-    if ($relative -eq 'Transport\bin\kz-vk-full-transport.exe') { $source = Join-Path $appRoot 'Transport\bin\kz-vk-full-transport-v4.exe' }
-    if ($relative -eq 'Transport\bin\full-build-manifest.json') { $source = Join-Path $appRoot 'Transport\bin\full-build-manifest-v4.json' }
+    if ($relative -eq 'transport\bin\kz-vk-full-transport.exe') { $source = Join-Path $appRoot 'transport\bin\kz-vk-full-transport-v4.exe' }
+    if ($relative -eq 'transport\bin\full-build-manifest.json') { $source = Join-Path $appRoot 'transport\bin\full-build-manifest-v4.json' }
     $target = Join-Path $releaseRoot $relative
     $item = Get-Item -LiteralPath $source
     if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Runtime input must be a regular file.' }
     Copy-Item -LiteralPath $source -Destination $target
     if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $target).Hash) { throw 'Runtime copy differs.' }
 }
-Copy-Item -LiteralPath (Join-Path $appRoot 'Transport\upstream\LICENSE') -Destination (Join-Path $releaseRoot 'Transport\LICENSE')
-Copy-Item -LiteralPath (Join-Path $appRoot 'WINDOWS-README.txt') -Destination (Join-Path $releaseRoot 'README.txt')
-$files = @('KZ-VPN.exe','README.txt','Transport\LICENSE') + $runtime
+Copy-Item -LiteralPath (Join-Path $appRoot 'transport\upstream\LICENSE') -Destination (Join-Path $releaseRoot 'transport\LICENSE')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.txt') -Destination (Join-Path $releaseRoot 'README.txt')
+$files = @('KZ-VPN.exe','README.txt','transport\LICENSE') + $runtime
 $hashes = [ordered]@{}
 foreach ($relative in $files) { $hashes[$relative] = (Get-FileHash -LiteralPath (Join-Path $releaseRoot $relative) -Algorithm SHA256).Hash }
 $manifest = [ordered]@{

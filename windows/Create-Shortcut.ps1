@@ -1,7 +1,7 @@
 param([switch]$UpdateExisting)
 $ErrorActionPreference = 'Stop'
 $vpnFolder = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$vpnExe = Join-Path $vpnFolder 'Releases\2026.10.19.1\KZ-VPN.exe'
+$vpnExe = Join-Path $vpnFolder 'windows\releases\2026.10.25.1\KZ-VPN.exe'
 if (-not (Test-Path -LiteralPath $vpnExe -PathType Leaf)) { throw 'KZ-VPN.exe was not found.' }
 $desktop = [Environment]::GetFolderPath('Desktop')
 if ([string]::IsNullOrWhiteSpace($desktop)) { throw 'Desktop folder is unavailable.' }

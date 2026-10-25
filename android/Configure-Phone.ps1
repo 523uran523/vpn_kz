@@ -4,7 +4,7 @@ $adb=Join-Path $androidRoot '.tools\scrcpy-win64-v5.0.1\adb.exe'
 $request=Get-Content -Raw -Encoding UTF8 (Join-Path $androidRoot 'phone-peer-request.json')|ConvertFrom-Json
 $phoneKey=(& $adb shell run-as local.kzvk.android cat files/public-key.txt).Trim()
 if($LASTEXITCODE -ne 0 -or $phoneKey -ne $request.public_key){throw 'Phone identity does not match the prepared peer request'}
-$locatorFile=Join-Path (Split-Path $androidRoot -Parent) 'Transport\Diagnostic\private-location.json'
+$locatorFile=Join-Path (Split-Path $androidRoot -Parent) 'transport\Diagnostic\private-location.json'
 $locator=Get-Content -Raw -Encoding UTF8 $locatorFile|ConvertFrom-Json
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if($sid -ne $locator.owner_sid){throw 'Private profile belongs to a different Windows identity'}

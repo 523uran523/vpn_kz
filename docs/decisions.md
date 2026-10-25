@@ -23,7 +23,7 @@
    UI `ModeSwitchView` уже использует `VK`/`KZ`;
    Windows-баг на Android не переносится. Тест на телефоне — только владелец.
 6. **iPhone:** отдельное направление. Полная передача —
-   `VPS-Control/iPhone/HANDOFF-IPHONE-FULL.md`; iOS-разработчик — владелец
+   `ios/HANDOFF-IPHONE-FULL.md`; iOS-разработчик — владелец
    сервера. В текущем cleanup iOS не менять.
 
 ## Инфраструктура

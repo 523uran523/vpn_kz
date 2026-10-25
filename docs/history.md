@@ -1,7 +1,7 @@
 # История VPN-проекта
 
 Обновлено 19.10.2026. Это архивный срез; рабочие инструкции находятся в
-`SERVER.md`, `WINDOWS.md`, `ANDROID.md` и `../PROJECT-CONTEXT.md`.
+`server.md`, `windows.md`, `android.md` и `../PROJECT-CONTEXT.md`.
 
 ## Старый сервер
 

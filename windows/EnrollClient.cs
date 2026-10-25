@@ -148,7 +148,7 @@ namespace KzVpn
         }
         internal static bool ValidKey(string value)
         {
-            string text = (value ?? "").Trim().ToUpperInvariant();
+            string text = (value ?? "").Trim();
             if (text.Length != 19 || !text.StartsWith("KZVK-", StringComparison.Ordinal)) return false;
             for (int i = 0; i < text.Length; i++)
             {

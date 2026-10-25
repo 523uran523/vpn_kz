@@ -20,10 +20,10 @@
 !**/client-public.key
 
 # --- Toolchains and caches: regenerable, several GB ---
-VPS-Control/Android/.tools/
-VPS-Control/Transport/toolchain/
-VPS-Control/Transport/cache/
-VPS-Control/Android/.build/
+android/.tools/
+transport/toolchain/
+transport/cache/
+android/.build/
 node_modules/
 **/node_modules/
 **/__pycache__/
@@ -31,18 +31,18 @@ node_modules/
 *.pyo
 
 # --- Build outputs: rebuilt by Build.ps1 / Build-FullV4.ps1 ---
-VPS-Control/Transport/bin/*.exe
-VPS-Control/Builds/
+transport/bin/*.exe
+transport/Builds/
 # Compiled locally from the same sources; never a source of truth.
-VPS-Control/KZ-VPN.exe
-VPS-Control/Apple/Checks.exe
-VPS-Control/Apple/.build/
+windows/KZ-VPN.exe
+windows/Checks.exe
+windows/.build/
 
 # --- Nested VCS ---
 # upstream is a partial clone of anton48/vk-turn-proxy-ios with local changes;
 # its .git was moved to .git-upstream-history so the sources can be tracked
 # as regular files. The history folder itself stays out of the repo.
-VPS-Control/Transport/upstream/.git-upstream-history/
+transport/upstream/.git-upstream-history/
 
 # --- Local skill junction (points outside the repo at the dual-chat-dev KIT) ---
 .claude/

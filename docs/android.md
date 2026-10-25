@@ -61,7 +61,7 @@
 - Приложение: `VK Tunnel`, package `local.kzvk.android`.
 - versionName `0.1.7`, versionCode `8`, minSdk 26 (Android 8), targetSdk 35,
   arm64-v8a.
-- APK: `VPS-Control\Android\Releases\0.1.7\VK-Tunnel-0.1.7-arm64.apk`,
+- APK: `android\Releases\0.1.7\VK-Tunnel-0.1.7-arm64.apk`,
   16 131 092 байта.
 - SHA256: `813B14621AABD041F36EDDD3AC48A32BECBD600D121DE939D3F9C511A4B52487`.
 - APK development-signed/debuggable.
@@ -78,7 +78,7 @@
 - Старые APK `0.1.0` и `0.1.1` удалены из `Android\Releases`.
 - `Android\.build` удалён после сохранения APK 0.1.6; пересоздаётся сборкой.
 - Старый macOS/iPhone handoff в `Delivery` удалён; iOS — отдельное
-  направление в `VPS-Control\iPhone`.
+  направление в   `ios`.
 
 ## Исходники
 
@@ -95,8 +95,8 @@
 
 ## Сервис регистрации (KZ/VK)
 
-- Код: `VPS-Control/Server-KZVK/kzvk_enroll.py` (Python stdlib), тесты
-  `test_enroll.py` — 13/13 (`cd VPS-Control/Server-KZVK && python -m unittest test_enroll`).
+- Код: `server/enrollment/kzvk_enroll.py` (Python stdlib), тесты
+  `test_enroll.py` — 14/14 (`cd server/enrollment && python -m unittest test_enroll`).
 - На сервере: `/opt/kzvk-enroll/kzvk_enroll.py`, unit
   `kzvk-enroll.service` (127.0.0.1:8099, root, `ProtectSystem=strict`),
   маршрут Caddy `kzvk.212-19-134-251.sslip.io:8443` → 8099.
