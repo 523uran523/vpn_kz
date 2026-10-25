@@ -46,7 +46,7 @@ Android / iPhone / Windows, отдельная папка серверных с�
 
 | Сейчас | Что это | Куда |
 |---|---|---|
-| `VPS-Control/Apple/` | Windows-клиент C#/WPF (26 файлов) | `windows/` |
+| `VPS-Control/Apple/` | Windows-клиент C#/WPF (33 файла) | `windows/` |
 | `VPS-Control/Design/` | иконка приложения + PNG-превью окон | иконку в `windows/`, превью в `docs/images/` |
 | `VPS-Control/Releases/2026.10.19.1/` | готовый Windows-релиз | `windows/releases/2026.10.19.1/` |
 | `VPS-Control/WINDOWS-README.txt` | README Windows-релиза | `windows/README.txt` |
@@ -195,13 +195,13 @@ VPS-Control/Transport/upstream/.git-upstream-history/
 1. `powershell -ExecutionPolicy Bypass -File windows\Build.ps1`
    → должен собраться `KZ-VPN.exe` без ошибок.
 2. `powershell -ExecutionPolicy Bypass -File windows\Check.ps1`
-   → offline-проверки, сейчас 102 PASS. Число не должно уменьшиться.
+   → offline-проверки, сейчас 173 Expect. Число не должно уменьшиться.
 3. `cd server\enrollment && python -m unittest test_enroll` → 14 тестов OK.
 4. Сборка Android: `powershell -ExecutionPolicy Bypass -File android\Build.ps1 -SkipNative`
    (полная сборка native не нужна, если менялись только пути; если
    собираете полностью — это несколько минут).
 5. `git status --short` — просмотреть глазами: не появилось ли лишнего.
-6. `git ls-files | wc -l` — сравнить с исходным (481). Резкое изменение
+6. `git ls-files | wc -l` — сравнить с исходным (491). Резкое изменение
    означает, что `.gitignore` поехал.
 
 ## Границы
@@ -213,7 +213,7 @@ VPS-Control/Transport/upstream/.git-upstream-history/
   `admin.secret`, пароли, содержимое профилей.
 - Не запускать VPN, не подключаться к серверу, не менять серверные службы.
 - Не делать `git commit` и `git push` — изменения оставить в рабочем дереве,
-  коммит делает владелец.
+  коммит делает владелец. (Коммит `2592f6b` на `main` уже сделан до начала реструктуризации.)
 
 ## Что сдать
 
