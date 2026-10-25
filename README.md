@@ -20,7 +20,7 @@ sing-box/VLESS+Reality на TCP 443, и VK-туннель через userspace W
 |---|---|---|
 | `windows/` | Windows-клиент C#/WPF, обычный KZ и полный VK | `powershell -ExecutionPolicy Bypass -File windows\Build.ps1` |
 | `android/` | Android-клиент Java + Go/JNI | `powershell -ExecutionPolicy Bypass -File android\Build.ps1 -SkipNative` |
-| `ios/` | iOS-эскиз (XcodeGen + Go bridge) | на MacBook: `cd ios && xcodegen generate` |
+| `ios/` | iOS-эскиз (XcodeGen + Go bridge) | на MacBook: `cd ios && xcodegen generate` |`n| `macos/` | macOS-консольный KZ-клиент (Go wrapper над sing-box) | `make -C macos` или кросс-сборка из `transport/toolchain` |
 | `server/` | регистрация устройств (`enrollment`) и VK-backend скрипты | `cd server/enrollment && python -m unittest test_enroll` |
 | `transport/` | общий Go-транспорт VK + диагностические скрипты | `powershell -ExecutionPolicy Bypass -File transport\Build-Transport.ps1` |
 | `docs/` | детальная документация | — |

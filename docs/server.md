@@ -75,6 +75,18 @@
   публиковать и не копировать в MD/Git/отчёты. `vk_call_url` находится
   только в приватных профилях/исходниках.
 
+## Оптимизация KZ-скорости (применено)
+
+- Сервер: 1 vCPU, sing-box listening `0.0.0.0:443`, один inbound/вход.
+- В серверный VLESS inbound добавлен `multiplex` (`enabled`, `padding`).
+- Тюнинг sysctl: `somaxconn=65535`, `tcp_max_syn_backlog=8192`,
+  `netdev_max_backlog=5000`, увеличены rmem/wmem, `tcp_fastopen=3`,
+  `tcp_mtu_probing=1`, congestion control остаётся `cubic` (BBR недоступен).
+- Backup конфига: `/var/backups/sing-box-*.json`, sysctl:
+  `/etc/sysctl.d/99-vpn-speed.conf`.
+- VK-службы (`kz-vk-relay`, `kz-vk-backend`) и регистрация не менялись.
+- Поведение registered devices сохранено; sing-box перезапущен, service active.
+
 ## Проверки
 
 - Windows KZ и VK ранее проверены владельцем; Windows 2026.10.19.1 прошёл

@@ -51,3 +51,6 @@ transport/upstream/.git-upstream-history/
 Thumbs.db
 Desktop.ini
 *.lnk
+
+# macOS console client build output
+macos/bin/
