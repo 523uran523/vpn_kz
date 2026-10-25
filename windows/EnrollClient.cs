@@ -177,6 +177,7 @@ namespace KzVpn
                 case "invalid_answer": return "Сервер вернул неполный ответ.";
                 case "device_key_file": return "Файл ключа устройства повреждён. Удалите device.key в папке KzVpnControl и повторите.";
                 case "device_key_local": return "Не удалось создать ключ устройства на этом компьютере.";
+                case "profile_save_failed": return "Не удалось сохранить профили локально. Проверьте права к папке KzVpnControl.";
                 case "network_error": return "Нет связи с сервером регистрации.";
                 case "invalid_request": return "Проверьте ключ и ссылку на звонок.";
                 case "forbidden": return "Сервер отклонил запрос.";
@@ -185,21 +186,74 @@ namespace KzVpn
             }
         }
         internal static string ProfileFolder { get { return Path.Combine(DeviceIdentity.Folder, "profiles"); } }
-        internal static bool HasProfiles
+internal static bool HasProfiles
+    {
+        get
         {
-            get
-            {
-                return File.Exists(Path.Combine(ProfileFolder, "kz-profile.json")) && File.Exists(Path.Combine(ProfileFolder, "vk-profile.json"));
-            }
+            return ValidProfileFile(Path.Combine(ProfileFolder, "kz-profile.json"))
+                && ValidProfileFile(Path.Combine(ProfileFolder, "vk-profile.json"));
         }
+    }
+
+    private static bool ValidProfileFile(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length == 0 || info.Length > AnswerLimit) return false;
+            return ValidProfileJson(File.ReadAllText(path, Encoding.UTF8));
+        }
+        catch { return false; }
+    }
+
+    private static bool ValidProfileJson(string text)
+    {
+        if (String.IsNullOrWhiteSpace(text)) return false;
+        try
+        {
+            var parsed = new JavaScriptSerializer { MaxJsonLength = AnswerLimit, RecursionLimit = 16 }
+                .Deserialize<Dictionary<string, object>>(text);
+            return parsed != null && parsed.Count > 0;
+        }
+        catch { return false; }
+    }
         // Received profiles are reference copies. They never replace the VPN paths
         // by themselves: the owner still chooses a profile explicitly.
-        internal static void SaveProfiles(Enrolled value)
-        {
-            Directory.CreateDirectory(ProfileFolder);
-            File.WriteAllText(Path.Combine(ProfileFolder, "kz-profile.json"), value.KzProfile, new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(ProfileFolder, "vk-profile.json"), value.VkProfile, new UTF8Encoding(false));
-        }
+        internal static bool SaveProfiles(Enrolled value)
+{
+    if (value == null || !ValidProfileJson(value.KzProfile) || !ValidProfileJson(value.VkProfile)) return false;
+    string kzTemp = null, vkTemp = null;
+    try
+    {
+        string folder = ProfileFolder;
+        Directory.CreateDirectory(folder);
+        string kzPath = Path.Combine(folder, "kz-profile.json");
+        string vkPath = Path.Combine(folder, "vk-profile.json");
+        kzTemp = kzPath + ".tmp";
+        vkTemp = vkPath + ".tmp";
+        var encoding = new UTF8Encoding(false);
+        File.WriteAllText(kzTemp, value.KzProfile, encoding);
+        File.WriteAllText(vkTemp, value.VkProfile, encoding);
+        File.Copy(kzTemp, kzPath, true);
+        File.Copy(vkTemp, vkPath, true);
+        return HasProfiles;
+    }
+    catch
+    {
+        return false;
+    }
+    finally
+    {
+        TryDelete(kzTemp);
+        TryDelete(vkTemp);
+    }
+}
+
+private static void TryDelete(string path)
+{
+    if (path == null) return;
+    try { File.Delete(path); } catch { }
+}
         internal static string DownloadsFolder
         {
             get

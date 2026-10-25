@@ -36,9 +36,6 @@ namespace KzVpn
             form.Children.Add(Ui.Label("Ключ регистрации"));
             key = new TextBox { Margin = new Thickness(0, 6, 0, 2), Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(key, "Ключ регистрации");
-            // Reformats only after the current input operation finished: rewriting Text
-            // inside TextChanged used to swallow most of a pasted key.
-            key.TextChanged += delegate { ReformatLater(key); };
             form.Children.Add(key);
             form.Children.Add(Ui.Text("Формат: KZVK-XXXX-XXXX-XXXX", 10, Ui.Muted).Below(4, 10));
 
@@ -65,6 +62,8 @@ namespace KzVpn
             panel.Children.Add(done);
             done.Visibility = Visibility.Collapsed;
 
+            if (EnrollClient.HasProfiles) ShowDone();
+
             status = Ui.Text("", 11.5, Ui.Red); status.Margin = new Thickness(2, 2, 0, 0); status.Visibility = Visibility.Collapsed; panel.Children.Add(status);
 
             // Paths to the local programs belong to the connection setup, not to the
@@ -77,6 +76,7 @@ namespace KzVpn
             vkConfig = Compact(Ui.Field(this, paths, "Профиль VK", settings.VkConfig, "Профиль sing-box JSON|*.json"));
             savePaths = Ui.Action("Сохранить пути", "Сохранить локальные пути к программам и профилям", SavePaths);
             savePaths.Height = 44; savePaths.Margin = new Thickness(0, 2, 0, 8); paths.Children.Add(savePaths);
+            if (preview) { activate.IsEnabled = false; site.IsEnabled = false; download.IsEnabled = false; savePaths.IsEnabled = false; }
             var links = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
             var downloadLink = Ui.Link(this, "Скачать sing-box 1.14.1", "https://github.com/SagerNet/sing-box/releases/download/v1.14.1/sing-box-1.14.1-windows-amd64.zip");
             downloadLink.Margin = new Thickness(0, 0, 16, 0); links.Children.Add(downloadLink);
@@ -115,6 +115,44 @@ namespace KzVpn
                 try { key.Text = formatted; key.CaretIndex = formatted.Length; }
                 finally { formatting = false; }
             }, DispatcherPriority.Background);
+        }
+
+        private void AttachPaste(TextBox box)
+        {
+            var binding = new CommandBinding(ApplicationCommands.Paste, delegate(object sender, ExecutedRoutedEventArgs e)
+            {
+                e.Handled = true;
+                string text = ReadClipboard();
+                if (text.Length == 0) return;
+                int start = box.SelectionStart;
+                string current = box.Text ?? "";
+                if (start > current.Length) start = current.Length;
+                box.Text = current.Substring(0, start) + text + current.Substring(Math.Min(start + box.SelectionLength, current.Length));
+                box.CaretIndex = Math.Min(start + text.Length, box.Text.Length);
+                if (box == key) ReformatLater(key);
+            }, delegate(object sender, CanExecuteRoutedEventArgs e)
+            {
+                e.CanExecute = true;
+                e.Handled = true;
+            });
+            box.CommandBindings.Add(binding);
+        }
+
+        private static string ReadClipboard()
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    if (Clipboard.ContainsText()) return Clipboard.GetText();
+                    return "";
+                }
+                catch
+                {
+                    System.Threading.Thread.Sleep(25);
+                }
+            }
+            return "";
         }
 
         // Keeps the owner's key shape while typing or pasting: KZVK-XXXX-XXXX-XXXX.
@@ -175,11 +213,11 @@ namespace KzVpn
         {
             if (preview) { Notice.Show(this, "Режим просмотра", "Регистрация в просмотре не выполняется.", false); return; }
             if (running) return;
-            string text = key.Text, link = callUrl.Text;
+            string text = ConnectionWindow.FormatKey(key.Text), link = callUrl.Text;
             if (!EnrollClient.ValidKey(text)) { Fail("Проверьте ключ: ожидается KZVK-XXXX-XXXX-XXXX."); return; }
             string normalized = EnrollClient.NormalizeCallUrl(link);
             if (!EnrollClient.ValidCallUrl(normalized)) { Fail("Проверьте ссылку на звонок VK."); return; }
-            running = true; activate.IsEnabled = false; site.IsEnabled = false;
+            running = true; activate.IsEnabled = false; site.IsEnabled = false; savePaths.IsEnabled = false;
             status.Text = "Регистрация…"; status.Foreground = Ui.Sub; status.Visibility = Visibility.Visible;
             LogStore.Event("enroll: request");
             worker = new Thread(delegate ()
@@ -193,8 +231,8 @@ namespace KzVpn
                     catch (Exception error) { local = error is InvalidDataException ? "device_key_file" : "device_key_local"; deviceKey = null; }
                     if (deviceKey == null) throw new EnrollClient.Failure(local);
                     EnrollClient.Enrolled value = EnrollClient.Activate(text, normalized, deviceKey, Environment.MachineName);
-                    EnrollClient.SaveProfiles(value);
-                    Dispatcher.BeginInvoke((Action)delegate { LogStore.Event("enroll: activated"); ShowDone(); running = false; activate.IsEnabled = true; site.IsEnabled = true; });
+                    if (!EnrollClient.SaveProfiles(value)) throw new EnrollClient.Failure("profile_save_failed");
+                    Dispatcher.BeginInvoke((Action)delegate { LogStore.Event("enroll: activated"); ShowDone(); running = false; activate.IsEnabled = true; site.IsEnabled = true; status.Text = "Зарегистрировано"; status.Foreground = Ui.Green; status.Visibility = Visibility.Visible; });
                     return;
                 }
                 catch (EnrollClient.Failure error) { failure = error.Code; }
@@ -202,7 +240,7 @@ namespace KzVpn
                 Dispatcher.BeginInvoke((Action)delegate
                 {
                     LogStore.Event("enroll: failed " + failure);
-                    Fail(EnrollClient.Message(failure)); running = false; activate.IsEnabled = true; site.IsEnabled = true;
+                    Fail(EnrollClient.Message(failure)); running = false; activate.IsEnabled = true; site.IsEnabled = true; savePaths.IsEnabled = true;
                 });
             });
             worker.IsBackground = true; worker.SetApartmentState(ApartmentState.STA); worker.Start();
