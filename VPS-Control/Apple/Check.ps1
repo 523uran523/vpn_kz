@@ -5,6 +5,7 @@ $references = @(
  'C:\Windows\Microsoft.NET\assembly\GAC_64\PresentationCore\v4.0_4.0.0.0__31bf3856ad364e35\PresentationCore.dll',
  'C:\Windows\Microsoft.NET\assembly\GAC_MSIL\WindowsBase\v4.0_4.0.0.0__31bf3856ad364e35\WindowsBase.dll',
  'C:\Windows\Microsoft.NET\assembly\GAC_MSIL\System.Xaml\v4.0_4.0.0.0__b77a5c561934e089\System.Xaml.dll',
+ 'C:\Windows\Microsoft.NET\assembly\GAC_MSIL\System.Numerics\v4.0_4.0.0.0__b77a5c561934e089\System.Numerics.dll',
  'System.Management.dll', 'System.Xml.Linq.dll', 'System.Web.Extensions.dll'
 )
 $options = @('/nologo', '/target:exe', '/platform:x64', '/main:KzVpn.Checks', "/out:$PSScriptRoot\Checks.exe", "/resource:$appRoot\Design\kz-app-icon.ico,KzIcon.ico", "/resource:$PSScriptRoot\Theme.xaml,KzTheme.xaml")
@@ -15,6 +16,9 @@ $options += "$PSScriptRoot\FilePathSafety.cs"
 $options += "$PSScriptRoot\VkPerformance.cs"
 $options += @("$PSScriptRoot\VkBrowserProxy.cs", "$PSScriptRoot\VkBrowserProxyChecks.cs")
 $options += @("$PSScriptRoot\ClaudeNetworkGuard.cs", "$PSScriptRoot\ClaudeProtection.cs")
+$options += @("$PSScriptRoot\DeviceIdentity.cs", "$PSScriptRoot\EnrollClient.cs", "$PSScriptRoot\LogStore.cs")
+$options += @("$PSScriptRoot\NetworkBench.cs", "$PSScriptRoot\BenchWindow.cs", "$PSScriptRoot\ConnectionWindow.cs")
+$options += "$PSScriptRoot\SettingsWindow.cs"
 & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' @options
 if ($LASTEXITCODE -ne 0) { throw 'Checks compilation failed.' }
 & "$PSScriptRoot\Checks.exe" "$appRoot\Design"

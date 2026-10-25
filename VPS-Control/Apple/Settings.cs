@@ -10,6 +10,9 @@ namespace KzVpn
         internal string Engine, StandardConfig, WireGuard, TurnClient, VkConfig;
         internal int VkConnections; // 0: preserve the existing private transport profile.
         internal bool VkUdp;
+        // Owner-controlled local watch. When off, no Claude filters are applied by
+        // this app and Claude processes never block VPN operations.
+        internal bool ClaudeWatch = true;
         internal int VkVariant; // Runtime selection only; never replaces saved paths or tuning.
         internal string VkArguments()
         {
@@ -78,6 +81,9 @@ namespace KzVpn
                 var connections = root.Element("VkConnections"); var udp = root.Element("VkUdp");
                 result.VkConnections = connections == null ? 0 : XmlConvert.ToInt32(connections.Value);
                 result.VkUdp = udp != null && XmlConvert.ToBoolean(udp.Value);
+                // Missing element keeps the historic behaviour: the watch stays on.
+                var watch = root.Element("ClaudeWatch");
+                result.ClaudeWatch = watch == null || XmlConvert.ToBoolean(watch.Value);
                 result.VkArguments(); return result;
             }
         }
@@ -92,7 +98,8 @@ namespace KzVpn
             var root = new XElement("KzVpnSettings", new XAttribute("version", "1"),
                 new XElement("Engine", Engine), new XElement("StandardConfig", StandardConfig), new XElement("WireGuard", WireGuard),
                 new XElement("TurnClient", TurnClient), new XElement("VkConfig", VkConfig),
-                new XElement("VkConnections", VkConnections), new XElement("VkUdp", VkUdp));
+                new XElement("VkConnections", VkConnections), new XElement("VkUdp", VkUdp),
+                new XElement("ClaudeWatch", ClaudeWatch));
             string directory = Path.GetDirectoryName(file);
             Directory.CreateDirectory(directory);
             string temporary = Path.Combine(directory, "settings-" + Guid.NewGuid().ToString("N") + ".tmp");

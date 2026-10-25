@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Security.Principal;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -109,13 +110,14 @@ namespace KzVpn
                     var app = new Application(); Ui.LoadResources();
                     string error; Settings settings = Settings.Load(out error);
                     if (!preview) VkRuntime.Initialize();
+                    // Applies the owner's option: when it is off no Claude filters are added.
                     if (!preview) ClaudeProtection.Start(settings);
                     var window = new MainWindow(settings, preview, error);
                     if (render)
                     {
                         string folder = System.IO.Path.GetFullPath(args[1]); Directory.CreateDirectory(folder);
-                        Ui.WritePng(window.Surface, System.IO.Path.Combine(folder, "kz-vpn-main.png"), 422, 530);
-                        var info = new SettingsWindow(settings, true); Ui.WritePng(info.Surface, System.IO.Path.Combine(folder, "kz-vpn-info.png"), 640, 650);
+                        Ui.WritePng(window.Surface, System.IO.Path.Combine(folder, "kz-vpn-main.png"), 422, 560);
+                        var info = new SettingsWindow(settings, true); Ui.WritePng(info.Surface, System.IO.Path.Combine(folder, "kz-vpn-info.png"), 460, 520);
                         return 0;
                     }
                     app.Run(window); return 0;
@@ -132,9 +134,9 @@ namespace KzVpn
     {
         private Settings settings;
         private readonly bool preview;
-        private readonly TextBlock status, guard, receive, transmit;
+        private readonly TextBlock status, guard, receive, transmit, powerLabel;
         private readonly Ellipse dot, claudeDot;
-        private readonly Button power, claude, info;
+        private readonly Button power, claude, gear;
         private readonly ModeSwitch mode;
         private readonly DispatcherTimer timer;
         private Snapshot current;
@@ -144,22 +146,21 @@ namespace KzVpn
         private int selectedMode;
         private long rx = -1, tx = -1;
         private string tunId;
-        internal MainWindow(Settings initial, bool readOnly, string loadError) : base(readOnly ? "KZ VPN · Просмотр" : "KZ VPN", 422, 530, true)
+        private bool watch;
+        internal MainWindow(Settings initial, bool readOnly, string loadError) : base(readOnly ? "KZ VPN · Просмотр" : "KZ VPN", 422, 560, true)
         {
-            settings = initial; preview = readOnly;
-            var panel = new StackPanel { Margin = new Thickness(25, 18, 25, 24) };
-            var row = new Grid(); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) }); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
-            mode = new ModeSwitch { Height = 44, Margin = new Thickness(0, 0, 7, 0), ToolTip = "Режим подключения" };
-            selectedMode = !preview && VkRuntime.Engaged ? 1 : 0; mode.SelectedIndex = selectedMode;
-            mode.PreviewMouseDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e) { if (!preview && Probe.Read(settings.Engine).ClaudeBusy) { e.Handled = true; BlockClaude(); } };
-            mode.SelectionChanged += ModeChanged; row.Children.Add(mode);
-            var claudeIcon = new Grid { Width = 30, Height = 30 }; claudeIcon.Children.Add(Ui.Power(29, Ui.Brush("#D88B68"), true));
-            claudeDot = new Ellipse { Width = 6, Height = 6, Fill = Ui.Red, Stroke = Ui.Brush("#2C2E34"), StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom }; claudeIcon.Children.Add(claudeDot);
-            claude = Ui.Button(claudeIcon, "Завершить все локальные процессы Claude", CloseClaude); claude.Width = 44; claude.Height = 44; claude.Padding = new Thickness(0); claude.HorizontalAlignment = HorizontalAlignment.Right; claude.Style = (Style)Application.Current.FindResource("IconCube"); Grid.SetColumn(claude, 1); row.Children.Add(claude);
-            var iText = Ui.Text("i", 19, Ui.Ink); iText.FontFamily = new FontFamily("Georgia"); iText.FontStyle = FontStyles.Italic;
-            info = Ui.Button(iText, "Информация, загрузки и пути к файлам", Info); info.Width = 44; info.Height = 44; info.Padding = new Thickness(0); info.HorizontalAlignment = HorizontalAlignment.Right; info.Style = (Style)Application.Current.FindResource("IconCube"); Grid.SetColumn(info, 2); row.Children.Add(info); panel.Children.Add(row);
-            power = Ui.Button(Ui.Power(61, Brushes.White, false), "Включить или отключить выбранный VPN", Power);
-            power.Width = 146; power.Height = 146; power.Margin = new Thickness(0, 39, 0, 0); power.Padding = new Thickness(0); power.BorderThickness = new Thickness(0);
+            settings = initial; preview = readOnly; watch = initial.ClaudeWatch;
+            var panel = new StackPanel { Margin = new Thickness(24, 2, 24, 16) };
+            var top = new Grid(); top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var caption = new TextBlock { Text = "", VerticalAlignment = VerticalAlignment.Center };
+            var gearText = Ui.Text("⚙", 17, Ui.Sub); gearText.HorizontalAlignment = HorizontalAlignment.Center;
+            gear = Ui.Button(gearText, "Настройки", Info); gear.Width = 44; gear.Height = 44; gear.Padding = new Thickness(0);
+            gear.Style = (Style)Application.Current.FindResource("IconCube"); gear.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(gear, 1); top.Children.Add(caption); top.Children.Add(gear); panel.Children.Add(top);
+
+            power = Ui.Button(Ui.Power(58, Brushes.White, false), "Включить или отключить выбранный VPN", Power);
+            power.Width = 146; power.Height = 146; power.Margin = new Thickness(0, 4, 0, 0); power.Padding = new Thickness(0);
+            power.HorizontalAlignment = HorizontalAlignment.Center; power.BorderThickness = new Thickness(0);
             var template = new ControlTemplate(typeof(Button));
             var circle = new FrameworkElementFactory(typeof(Border)); circle.SetValue(Border.CornerRadiusProperty, new CornerRadius(80)); circle.SetValue(Border.BorderThicknessProperty, new Thickness(1)); circle.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) }); circle.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
             var content = new FrameworkElementFactory(typeof(ContentPresenter)); content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center); content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center); circle.AppendChild(content); template.VisualTree = circle;
@@ -167,13 +168,28 @@ namespace KzVpn
             var pressed = new Trigger { Property = Button.IsPressedProperty, Value = true }; pressed.Setters.Add(new Setter(OpacityProperty, .7)); template.Triggers.Add(pressed);
             var focus = new Trigger { Property = Button.IsKeyboardFocusedProperty, Value = true }; focus.Setters.Add(new Setter(Button.OpacityProperty, .8)); template.Triggers.Add(focus); power.Template = template;
             panel.Children.Add(power);
-            var stateRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 24, 0, 0) };
-            dot = new Ellipse { Width = 7, Height = 7, Fill = Ui.Green, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) }; stateRow.Children.Add(dot);
-            status = Ui.Text("", 19, Ui.Ink); status.FontWeight = FontWeights.SemiBold; status.ToolTip = "Статус определяется по процессу sing-box и интерфейсу TUN. Он не подтверждает доступность интернета или отсутствие утечек."; stateRow.Children.Add(status); panel.Children.Add(stateRow);
-            guard = Ui.Text("", 12, Ui.Muted); guard.HorizontalAlignment = HorizontalAlignment.Center; guard.Margin = new Thickness(0, 9, 0, 0); guard.TextAlignment = TextAlignment.Center;
+            powerLabel = Ui.Text("ВКЛЮЧИТЬ", 11, Ui.Muted); powerLabel.FontWeight = FontWeights.SemiBold; powerLabel.HorizontalAlignment = HorizontalAlignment.Center;
+            powerLabel.Typography.Capitals = FontCapitals.AllSmallCaps; powerLabel.Margin = new Thickness(0, 9, 0, 0); panel.Children.Add(powerLabel);
+
+            var row = new Grid { Margin = new Thickness(0, 15, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
+            mode = new ModeSwitch { Height = 44, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Режим подключения" };
+            selectedMode = !preview && VkRuntime.Engaged ? 1 : 0; mode.SelectedIndex = selectedMode;
+            mode.PreviewMouseDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e) { if (!preview && Probe.Read(settings.Engine).ClaudeBusy) { e.Handled = true; BlockClaude(); } };
+            mode.SelectionChanged += ModeChanged; row.Children.Add(mode);
+            var claudeIcon = new Grid { Width = 28, Height = 28 }; claudeIcon.Children.Add(Ui.Power(27, Ui.Brush("#E7EEF8"), true));
+            claudeDot = new Ellipse { Width = 6, Height = 6, Fill = Ui.Red, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom }; claudeIcon.Children.Add(claudeDot);
+            claude = Ui.Button(claudeIcon, "Завершить все локальные процессы Claude", CloseClaude); claude.Width = 44; claude.Height = 44; claude.Padding = new Thickness(0); claude.Style = (Style)Application.Current.FindResource("IconCube"); claude.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(claude, 1); row.Children.Add(claude);
+            panel.Children.Add(row);
+
+            var stateRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 20, 0, 0) };
+            dot = new Ellipse { Width = 7, Height = 7, Fill = Ui.Green, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }; stateRow.Children.Add(dot);
+            status = Ui.Text("", 17, Ui.Ink); status.FontWeight = FontWeights.SemiBold; status.ToolTip = "Статус определяется по процессу sing-box и интерфейсу TUN. Он не подтверждает доступность интернета или отсутствие утечек."; stateRow.Children.Add(status); panel.Children.Add(stateRow);
+            guard = Ui.Text("", 11.5, Ui.Muted); guard.HorizontalAlignment = HorizontalAlignment.Center; guard.Margin = new Thickness(0, 7, 0, 0); guard.TextAlignment = TextAlignment.Center;
             guard.ToolTip = "Проверяются локальные Windows-процессы claude.exe. Сессии WSL, браузера и удалённых компьютеров сюда не входят. Сетевая блокировка VK отображается отдельно."; panel.Children.Add(guard);
-            var stats = new Grid { Margin = new Thickness(0, 29, 0, 0) }; stats.ColumnDefinitions.Add(new ColumnDefinition()); stats.ColumnDefinitions.Add(new ColumnDefinition());
-            var first = Stat("↓  Приём", out receive); var second = Stat("↑  Передача", out transmit); first.Margin = new Thickness(0, 0, 13, 0); second.Margin = new Thickness(13, 0, 0, 0); Grid.SetColumn(second, 1); stats.Children.Add(first); stats.Children.Add(second); panel.Children.Add(stats);
+
+            var stats = new Grid { Margin = new Thickness(0, 18, 0, 0) }; stats.ColumnDefinitions.Add(new ColumnDefinition()); stats.ColumnDefinitions.Add(new ColumnDefinition());
+            var first = Stat("↓  ПРИЁМ", out receive); var second = Stat("↑  ПЕРЕДАЧА", out transmit); first.Margin = new Thickness(0, 0, 7, 0); second.Margin = new Thickness(7, 0, 0, 0); Grid.SetColumn(second, 1); stats.Children.Add(first); stats.Children.Add(second); panel.Children.Add(stats);
             Body.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; timer.Tick += delegate { Refresh(); };
             Loaded += delegate { Refresh(); if (!preview) timer.Start(); if (loadError != null) Notice.Show(this, "Настройки", loadError, false); };
@@ -182,28 +198,35 @@ namespace KzVpn
         }
         private static Border Stat(string label, out TextBlock value)
         {
-            var stack = new StackPanel { Margin = new Thickness(0, 15, 0, 0) }; stack.Children.Add(Ui.Text(label, 12, Ui.Muted));
-            value = Ui.Text("—", 25, Ui.Ink); value.FontWeight = FontWeights.SemiBold; value.Margin = new Thickness(0, 6, 0, 0); stack.Children.Add(value); stack.Children.Add(Ui.Text("Мбит/с · текущий трафик", 11, Ui.Muted));
-            return new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = stack };
+            var stack = new StackPanel(); stack.Children.Add(Ui.Label(label));
+            value = Ui.Text("—", 20, Ui.Ink); value.FontWeight = FontWeights.SemiBold; value.Margin = new Thickness(0, 5, 0, 0); stack.Children.Add(value);
+            stack.Children.Add(Ui.Text("Мбит/с · текущий", 10, Ui.Muted));
+            return Ui.LineCard(stack, 13);
         }
         private void Refresh()
         {
-            current = preview ? new Snapshot { State = Tunnel.On, ClaudeCount = 2 } : Probe.Read(settings.Engine);
+            current = preview ? new Snapshot { State = Tunnel.On, ClaudeCount = 2, ClaudeWatch = watch } : Probe.Read(settings.Engine);
             if (!preview && operation != null) CheckOperation();
             var phase = preview ? VkPhase.Off : VkRuntime.Phase;
             bool vk = !preview && VkRuntime.Engaged, busy = operation != null || (!preview && VkRuntime.Busy);
             status.Text = preview ? "VPN · демонстрация" : vk ? (phase == VkPhase.On ? "VK · туннель запущен" : phase == VkPhase.FaultBlocked ? "Проверьте защиту сети" : phase == VkPhase.Stopping ? "Отключение VK…" : "Подключение VK…") : busy ? (starting ? "Включение…" : "Отключение…") : current.State == Tunnel.On ? "Обычный VPN запущен" : current.State == Tunnel.Off ? "VPN выключен" : "Проверьте соединение";
-            dot.Fill = vk ? (phase == VkPhase.On ? Ui.Green : phase == VkPhase.FaultBlocked ? Ui.Red : Ui.Brush("#E8B960")) : busy || current.State == Tunnel.Unknown ? Ui.Brush("#E8B960") : current.State == Tunnel.On ? Ui.Green : Ui.Red;
-            guard.Text = preview ? "Пример состояния и скорости" : current.ClaudeUnknown ? "Состояние Claude неизвестно" : current.ClaudeCount > 0 ? "Claude работает · " + current.ClaudeCount : "Claude · нет локальных процессов";
-            if (!preview) guard.Text += "\n" + ClaudeProtection.Status;
+            dot.Fill = vk ? (phase == VkPhase.On ? Ui.Green : phase == VkPhase.FaultBlocked ? Ui.Red : Ui.Orange) : busy || current.State == Tunnel.Unknown ? Ui.Orange : current.State == Tunnel.On ? Ui.Green : Ui.Red;
+            powerLabel.Text = !vk && current.State == Tunnel.On ? "ОТКЛЮЧИТЬ" : "ВКЛЮЧИТЬ";
+            if (preview) guard.Text = "Пример состояния и скорости";
+            else if (!watch) guard.Text = "Слежение за Claude выключено в настройках";
+            else guard.Text = current.ClaudeUnknown ? "Состояние Claude неизвестно" : current.ClaudeCount > 0 ? "Claude работает · " + current.ClaudeCount : "Claude · нет локальных процессов";
+            if (!preview && watch) guard.Text += "\n" + ClaudeProtection.Status;
             if (!preview && (vk || selectedMode > 0) && !String.IsNullOrWhiteSpace(VkRuntime.Message)) guard.Text += "\n" + VkRuntime.Message;
             if (!preview && phase == VkPhase.On) guard.Text += "\n" + VkRuntime.TransportSummary();
             guard.Foreground = phase == VkPhase.FaultBlocked ? Ui.Red : Ui.Muted;
+            claudeDot.Visibility = watch ? Visibility.Visible : Visibility.Collapsed;
             claudeDot.Fill = current.ClaudeBusy ? Ui.Red : Ui.Green;
-            power.Background = !vk && current.State == Tunnel.Off ? (Brush)new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#0D182A"), (Color)ColorConverter.ConvertFromString("#17263D"), 90) : new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#419EFF"), (Color)ColorConverter.ConvertFromString("#1868E5"), 90);
-            power.BorderBrush = !vk && current.State == Tunnel.Off ? Ui.Brush("#2A3D58") : Ui.Brush("#6EA8FF");
-            power.IsEnabled = !busy; claude.IsEnabled = !busy; info.IsEnabled = !busy; mode.IsEnabled = !busy;
-            if (preview) { receive.Text = "5,8"; transmit.Text = "1,2"; }
+            claude.ToolTip = watch ? "Завершить все локальные процессы Claude" : "Слежение за Claude выключено в настройках";
+            AutomationProperties.SetName(claude, (string)claude.ToolTip);
+            power.Background = !vk && current.State == Tunnel.Off ? Ui.Gradient("#17263D", "#0D182A") : Ui.Gradient("#4C8DFF", "#2563EB");
+            power.BorderBrush = !vk && current.State == Tunnel.Off ? Ui.Line : Ui.Brush("#4C8DFF");
+            power.IsEnabled = !busy; claude.IsEnabled = watch && !busy; gear.IsEnabled = !busy; mode.IsEnabled = !busy;
+            if (preview) { receive.Text = "5,80"; transmit.Text = "1,20"; }
             else Speeds();
             if (closeAfterVkStop && !vk && !busy)
             {
@@ -288,7 +311,7 @@ namespace KzVpn
         }
         private void Power(object sender, RoutedEventArgs e)
         {
-            if (preview) { Notice.Show(this, "Режим просмотра", "Кнопки не управляют VPN или Claude. Настройки можно осмотреть через i.", false); return; }
+            if (preview) { Notice.Show(this, "Режим просмотра", "Кнопки не управляют VPN или Claude. Настройки можно осмотреть через шестерёнку.", false); return; }
             if (operation != null || VkRuntime.Busy) return; current = Probe.Read(settings.Engine);
             if (VkRuntime.Engaged) { StopVk(false); return; }
             if (current.State != Tunnel.Off && current.ClaudeBusy) { BlockClaude(); return; }
@@ -307,7 +330,7 @@ namespace KzVpn
             string error = PathRules.Validate(ordinaryPaths);
             if (error != null || (start && !Helper.TrustedEngine(settings.Engine))) { Notice.Show(this, "Проверьте настройки", error ?? Helper.Error(18), false); return; }
             string args = (start ? "--helper-start " : "--helper-stop ") + Helper.Encode(settings.Engine) + " " + Helper.Encode(settings.StandardConfig);
-            if (!start) args += " " + state.Pid + " " + state.StartTicks;
+            if (!start) args += " " + state.Pid + " " + state.StartTicks + (settings.ClaudeWatch ? " watch" : " nowatch");
             try
             {
                 var launch = new ProcessStartInfo(Program.Self, args) { UseShellExecute = !Program.Admin, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
@@ -341,6 +364,7 @@ namespace KzVpn
         private void FinishOperation() { if (operation != null) operation.Dispose(); operation = null; closeAfterStop = false; }
         private void CloseClaude(object sender, RoutedEventArgs e)
         {
+            if (!watch) { Notice.Show(this, "Слежение выключено", "Слежение за Claude выключено в настройках. Эта кнопка не завершает процессы.", false); return; }
             if (preview) { Notice.Show(this, "Режим просмотра", "Реальные процессы Claude не затрагиваются.", false); return; }
             if (operation != null || VkRuntime.Busy) return;
             var state = Probe.Read(settings.Engine);
@@ -352,7 +376,16 @@ namespace KzVpn
         private void Info(object sender, RoutedEventArgs e)
         {
             var dialog = new SettingsWindow(settings, preview) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
-            if (dialog.ShowDialog() == true && dialog.Result != null && !preview) { settings = dialog.Result; ClaudeProtection.Start(settings); Refresh(); }
+            dialog.ShowDialog();
+            if (!preview)
+            {
+                // Re-read the saved file: the dialog may have changed paths or the watch.
+                string error; Settings reloaded = Settings.Load(out error);
+                if (error == null) settings = reloaded;
+                watch = settings.ClaudeWatch;
+                ClaudeProtection.Start(settings);
+            }
+            Refresh();
         }
         private void OnClosing(object sender, CancelEventArgs e)
         {

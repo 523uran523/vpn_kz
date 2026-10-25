@@ -12,18 +12,31 @@ namespace KzVpn
 {
     internal static class ClaudeProtection
     {
+        private const string WatchOffStatus = "Слежение за Claude выключено в настройках";
         private static readonly object gate = new object();
         private static Timer timer;
         private static Settings settings;
         private static int running;
         private static bool suspended;
+        private static bool watching = true;
         private static string status = "Защита Claude ещё не проверена";
         private static int verifiedPid;
         private static long verifiedStart;
         [DllImport("iphlpapi.dll")] private static extern uint ConvertInterfaceIndexToLuid(uint index, out ulong luid);
         internal static string Status { get { lock (gate) return status; } }
+        // The owner's option. When off, this app applies no Claude filters and
+        // no Claude process may block a VPN action.
+        internal static bool Watching { get { lock (gate) return watching; } }
+        // Applies the current setting. Turning the timer off never removes WFP
+        // filters that are already installed; it only stops adding new ones.
         internal static void Start(Settings value)
         {
+            bool enabled = value == null || value.ClaudeWatch;
+            lock (gate)
+            {
+                watching = enabled;
+                if (!enabled) { StopTimer(); status = WatchOffStatus; return; }
+            }
             if (!Program.Admin) { lock (gate) status = "Для защиты Claude нужны права администратора"; return; }
             lock (gate)
             {
@@ -32,10 +45,27 @@ namespace KzVpn
                 if (timer == null) timer = new Timer(Tick, null, 0, 1500);
             }
         }
+        internal static void Stop()
+        {
+            lock (gate)
+            {
+                watching = false; suspended = false;
+                StopTimer();
+                status = WatchOffStatus;
+            }
+        }
+        private static void StopTimer()
+        {
+            if (timer == null) return;
+            try { timer.Dispose(); } catch { }
+            timer = null;
+        }
         internal static void BlockForVk()
         {
             lock (gate)
             {
+                // The owner opted out: do not install Claude filters for VK.
+                if (!watching) { suspended = true; status = WatchOffStatus; return; }
                 suspended = true;
                 NetworkGuard.ClaudeBlockNow();
                 string[] paths = FindImages();
@@ -43,7 +73,7 @@ namespace KzVpn
                 status = "Claude: сеть запрещена вне обычного VPN";
             }
         }
-        internal static void ResumeOrdinaryCheck() { lock (gate) suspended = false; }
+        internal static void ResumeOrdinaryCheck() { lock (gate) { suspended = false; if (!watching) status = WatchOffStatus; } }
         private static void Tick(object unused)
         {
             if (Interlocked.Exchange(ref running, 1) != 0) return;
@@ -51,6 +81,7 @@ namespace KzVpn
             {
                 lock (gate)
                 {
+                    if (!watching) { status = WatchOffStatus; return; }
                     var paths = FindImages();
                     ulong luid = suspended || VkRuntime.Engaged ? 0 : OrdinaryLuid(settings);
                     NetworkGuard.ClaudeRestrict(paths, luid);

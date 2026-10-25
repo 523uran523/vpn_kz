@@ -1,0 +1,208 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace KzVpn
+{
+    // Registration screen for the owner's kzvk-enroll service: key + VK call link,
+    // then the received profile copies. The program paths live here as well, so the
+    // settings screen stays a short list of switches.
+    internal sealed class ConnectionWindow : Shell
+    {
+        internal Settings Result;
+        private readonly Settings settings;
+        private readonly string wireguard; // Legacy path retained, not shown: WireGuard is embedded.
+        private readonly bool preview;
+        private readonly TextBox key, callUrl, engine, standard, turnClient, vkConfig;
+        private readonly TextBlock status;
+        private readonly Button activate, site, download, reset, savePaths;
+        private readonly StackPanel form = new StackPanel(), done = new StackPanel();
+        private Thread worker;
+        private bool running, formatting;
+
+        internal ConnectionWindow(Settings current, bool readOnly) : base("Подключение", 480, 856, false)
+        {
+            settings = current.Copy(); preview = readOnly; wireguard = settings.WireGuard ?? "";
+            var panel = new StackPanel { Margin = new Thickness(24, 4, 24, 16) };
+            var heading = Ui.Text("Подключение", 20, Ui.Ink); heading.FontWeight = FontWeights.SemiBold; panel.Children.Add(heading);
+            var intro = Ui.Text("Один ключ регистрирует одно устройство. Ключ устройства создаётся на этом компьютере и не передаётся в открытом виде.", 11.5, Ui.Muted);
+            intro.Margin = new Thickness(0, 5, 0, 10); panel.Children.Add(intro);
+
+            form.Children.Add(Ui.Label("Ключ регистрации"));
+            key = new TextBox { Margin = new Thickness(0, 6, 0, 2), Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(key, "Ключ регистрации");
+            key.TextChanged += delegate
+            {
+                if (formatting) return;
+                string formatted = FormatKey(key.Text);
+                if (formatted == key.Text) return;
+                formatting = true;
+                try { key.Text = formatted; key.CaretIndex = formatted.Length; }
+                finally { formatting = false; }
+            };
+            form.Children.Add(key);
+            form.Children.Add(Ui.Text("Формат: KZVK-XXXX-XXXX-XXXX", 10, Ui.Muted).Below(4, 10));
+
+            form.Children.Add(Ui.Label("Ссылка на звонок VK"));
+            callUrl = new TextBox { Margin = new Thickness(0, 6, 0, 2), Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(callUrl, "Ссылка на звонок VK");
+            form.Children.Add(callUrl);
+            form.Children.Add(Ui.Text("vk.com, vk.ru, m.vk.com или vk.me — ссылка вида /call/join/", 10, Ui.Muted).Below(4, 10));
+
+            activate = Ui.Action("Зарегистрировать", "Зарегистрировать устройство ключом", Activate);
+            activate.Height = 44; activate.FontSize = 13; activate.Margin = new Thickness(0, 0, 0, 8);
+            form.Children.Add(activate);
+            site = Ui.QuietAction("Получить ключ на сайте", "Открыть сайт выдачи ключей", delegate { Ui.OpenLink(this, EnrollClient.Site); });
+            site.Height = 38; site.FontSize = 12; site.Margin = new Thickness(0, 0, 0, 4); form.Children.Add(site);
+            panel.Children.Add(form);
+
+            done.Children.Add(Ui.Text("Устройство зарегистрировано", 15, Ui.Green).Bold());
+            var saved = Ui.Text("Профили сохранены локально и скопированы в папку загрузок. Путь к нужному профилю выбирается ниже.", 12, Ui.Muted);
+            saved.Margin = new Thickness(0, 8, 0, 14); done.Children.Add(saved);
+            download = Ui.Action("Скачать конфиги", "Скопировать полученные конфиги в папку загрузок", Download, "#34D399", "#0E9F6E", "#34D399");
+            done.Children.Add(download);
+            reset = Ui.QuietAction("Ввести новый ключ", "Вернуться к вводу ключа", delegate { ShowForm(); });
+            done.Children.Add(reset);
+            panel.Children.Add(done);
+            done.Visibility = Visibility.Collapsed;
+
+            status = Ui.Text("", 11.5, Ui.Red); status.Margin = new Thickness(2, 2, 0, 0); status.Visibility = Visibility.Collapsed; panel.Children.Add(status);
+
+            // Paths to the local programs belong to the connection setup, not to the
+            // short settings list: they are edited here and saved in one place.
+            var paths = new StackPanel();
+            var pathLabel = Ui.Label("Пути к программам"); pathLabel.Margin = new Thickness(2, 12, 0, 8); paths.Children.Add(pathLabel);
+            engine = Compact(Ui.Field(this, paths, "Клиент sing-box.exe", settings.Engine, "Клиент|sing-box.exe"));
+            standard = Compact(Ui.Field(this, paths, "Профиль обычного VPN", settings.StandardConfig, "Профиль JSON|*.json"));
+            turnClient = Compact(Ui.Field(this, paths, "Клиент TURN", settings.TurnClient, "Программы|*.exe|Все файлы|*.*"));
+            vkConfig = Compact(Ui.Field(this, paths, "Профиль VK", settings.VkConfig, "Профиль sing-box JSON|*.json"));
+            savePaths = Ui.Action("Сохранить пути", "Сохранить локальные пути к программам и профилям", SavePaths);
+            savePaths.Height = 44; savePaths.Margin = new Thickness(0, 2, 0, 8); paths.Children.Add(savePaths);
+            var links = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            var downloadLink = Ui.Link(this, "Скачать sing-box 1.14.1", "https://github.com/SagerNet/sing-box/releases/download/v1.14.1/sing-box-1.14.1-windows-amd64.zip");
+            downloadLink.Margin = new Thickness(0, 0, 16, 0); links.Children.Add(downloadLink);
+            var source = Ui.Link(this, "TURN-проект ↗", "https://github.com/anton48/vk-turn-proxy-ios");
+            links.Children.Add(source);
+            paths.Children.Add(links);
+            var details = Ui.Text("Профиль VK — полный TUN-профиль sing-box, не transport.json. WireGuard встроен.", 10, Ui.Muted);
+            details.Margin = new Thickness(0, 6, 0, 0); paths.Children.Add(details);
+            panel.Children.Add(paths);
+
+            Body.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            Loaded += delegate { if (EnrollClient.HasProfiles) ShowDone(); };
+            Closing += delegate { running = false; };
+        }
+
+        // Path fields share one compact padding so the whole form fits without scrolling.
+        private static TextBox Compact(TextBox field)
+        {
+            field.Padding = new Thickness(11, 6, 11, 6);
+            return field;
+        }
+
+        // Keeps the owner's key shape while typing: KZVK-XXXX-XXXX-XXXX.
+        internal static string FormatKey(string value)
+        {
+            var clean = new System.Text.StringBuilder();
+            foreach (char symbol in (value ?? "").ToUpperInvariant())
+                if (symbol >= 'A' && symbol <= 'Z' || symbol >= '2' && symbol <= '9') clean.Append(symbol);
+            string text = clean.ToString();
+            if (text.Length == 0) return "";
+            // The prefix is re-added below, so a prefix already typed must not double it.
+            if (text.StartsWith("KZVK", StringComparison.Ordinal)) text = text.Substring(4);
+            if (text.Length > 12) text = text.Substring(0, 12);
+            var parts = new System.Text.StringBuilder("KZVK");
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (i % 4 == 0) parts.Append('-');
+                parts.Append(text[i]);
+            }
+            return parts.ToString();
+        }
+
+        internal Settings CandidatePaths()
+        {
+            var next = settings.Copy();
+            next.Engine = engine.Text; next.StandardConfig = standard.Text;
+            next.WireGuard = wireguard; next.TurnClient = turnClient.Text; next.VkConfig = vkConfig.Text;
+            next.VkConnections = 4; next.VkUdp = false; return next;
+        }
+
+        private void ShowForm() { form.Visibility = Visibility.Visible; done.Visibility = Visibility.Collapsed; status.Visibility = Visibility.Collapsed; }
+        private void ShowDone() { form.Visibility = Visibility.Collapsed; done.Visibility = Visibility.Visible; status.Visibility = Visibility.Collapsed; }
+
+        private void SavePaths(object sender, RoutedEventArgs e)
+        {
+            if (preview) { Notice.Show(this, "Режим просмотра", "Пути в просмотре не сохраняются.", false); return; }
+            if (!Probe.CanChangeSettings(Probe.Read(settings.Engine)))
+            { Notice.Show(this, "Сейчас нельзя сохранять", "Остановите VPN и дождитесь завершения Claude. Просмотр и выбор файлов доступны.", false); return; }
+            var next = CandidatePaths();
+            string error = PathRules.Validate(next);
+            if (error == null && !Helper.TrustedEngine(next.Engine)) error = Helper.Error(18);
+            if (error != null) { Notice.Show(this, "Проверьте файлы", error, false); return; }
+            try
+            {
+                next.Save(Settings.StorePath);
+                Result = next;
+                status.Text = "Пути сохранены."; status.Foreground = Ui.Green; status.Visibility = Visibility.Visible;
+                LogStore.Event("settings: paths saved");
+            }
+            catch { Notice.Show(this, "Не удалось сохранить", "Проверьте права на локальную папку настроек. Текущий профиль не изменён.", false); }
+        }
+
+        private void Activate(object sender, RoutedEventArgs e)
+        {
+            if (preview) { Notice.Show(this, "Режим просмотра", "Регистрация в просмотре не выполняется.", false); return; }
+            if (running) return;
+            string text = key.Text, link = callUrl.Text;
+            if (!EnrollClient.ValidKey(text)) { Fail("Проверьте ключ: ожидается KZVK-XXXX-XXXX-XXXX."); return; }
+            string normalized = EnrollClient.NormalizeCallUrl(link);
+            if (!EnrollClient.ValidCallUrl(normalized)) { Fail("Проверьте ссылку на звонок VK."); return; }
+            running = true; activate.IsEnabled = false; site.IsEnabled = false;
+            status.Text = "Регистрация…"; status.Foreground = Ui.Sub; status.Visibility = Visibility.Visible;
+            LogStore.Event("enroll: request");
+            worker = new Thread(delegate ()
+            {
+                string failure = null, local = null;
+                try
+                {
+                    // A local identity problem must not be reported as a network failure.
+                    string deviceKey;
+                    try { deviceKey = DeviceIdentity.PublicKey; }
+                    catch (Exception error) { local = error is InvalidDataException ? "device_key_file" : "device_key_local"; deviceKey = null; }
+                    if (deviceKey == null) throw new EnrollClient.Failure(local);
+                    EnrollClient.Enrolled value = EnrollClient.Activate(text, normalized, deviceKey, Environment.MachineName);
+                    EnrollClient.SaveProfiles(value);
+                    Dispatcher.BeginInvoke((Action)delegate { LogStore.Event("enroll: activated"); ShowDone(); running = false; activate.IsEnabled = true; site.IsEnabled = true; });
+                    return;
+                }
+                catch (EnrollClient.Failure error) { failure = error.Code; }
+                catch (Exception error) { failure = error is InvalidDataException ? "invalid_answer" : "network_error"; }
+                Dispatcher.BeginInvoke((Action)delegate
+                {
+                    LogStore.Event("enroll: failed " + failure);
+                    Fail(EnrollClient.Message(failure)); running = false; activate.IsEnabled = true; site.IsEnabled = true;
+                });
+            });
+            worker.IsBackground = true; worker.SetApartmentState(ApartmentState.STA); worker.Start();
+        }
+
+        private void Fail(string message) { status.Text = message; status.Foreground = Ui.Red; status.Visibility = Visibility.Visible; }
+
+        private void Download(object sender, RoutedEventArgs e)
+        {
+            if (preview) return;
+            try
+            {
+                string folder = EnrollClient.SaveCopies();
+                if (folder == null) { Fail("Локальные профили не найдены. Зарегистрируйте устройство заново."); return; }
+                status.Text = "Конфиги скопированы: " + folder; status.Foreground = Ui.Green; status.Visibility = Visibility.Visible;
+                LogStore.Event("enroll: profiles copied");
+            }
+            catch { Fail("Не удалось скопировать конфиги. Проверьте права на папку загрузок."); }
+        }
+    }
+}

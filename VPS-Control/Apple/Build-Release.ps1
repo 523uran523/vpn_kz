@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $appRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$releaseRoot = Join-Path $appRoot 'Releases\2026.10.19.1'
+$releaseRoot = Join-Path $appRoot 'Releases\2026.10.25.1'
 if (Test-Path -LiteralPath $releaseRoot) { throw 'Release already exists. Preserve it; use a new release version.' }
 New-Item -ItemType Directory -Path $releaseRoot | Out-Null
 & (Join-Path $PSScriptRoot 'Build.ps1') -OutputFile (Join-Path $releaseRoot 'KZ-VPN.exe')
@@ -31,7 +31,7 @@ $files = @('KZ-VPN.exe','README.txt','Transport\LICENSE') + $runtime
 $hashes = [ordered]@{}
 foreach ($relative in $files) { $hashes[$relative] = (Get-FileHash -LiteralPath (Join-Path $releaseRoot $relative) -Algorithm SHA256).Hash }
 $manifest = [ordered]@{
-    version='2026.10.19.1'
+    version='2026.10.25.1'
     built_utc=[DateTime]::UtcNow.ToString('o')
     scope='Local personal release. Standard VPN plus experimental full-PC VK mode and separate diagnostics.'
     verification_boundary='Reference Windows build: KZ and VK labels now match their modes. Offline checks only; no live VPN switch or network test was performed while Claude was running.'

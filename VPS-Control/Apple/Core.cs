@@ -19,7 +19,9 @@ namespace KzVpn
         internal int Pid, ClaudeCount;
         internal long StartTicks;
         internal bool ClaudeUnknown;
-        internal bool ClaudeBusy { get { return ClaudeUnknown || ClaudeCount > 0; } }
+        internal bool ClaudeWatch = true;
+        // A disabled watch means Claude is not our concern, not that it is absent.
+        internal bool ClaudeBusy { get { return ClaudeWatch && (ClaudeUnknown || ClaudeCount > 0); } }
     }
     internal static class Probe
     {
@@ -43,7 +45,7 @@ namespace KzVpn
         }
         internal static Snapshot Read(string engine)
         {
-            var result = new Snapshot { State = Tunnel.Off };
+            var result = new Snapshot { State = Tunnel.Off, ClaudeWatch = ClaudeProtection.Watching };
             try
             {
                 int matched = 0; bool unknown = false;
@@ -119,7 +121,20 @@ namespace KzVpn
                 {
                     bool locked; try { locked = mutex.WaitOne(0); } catch (AbandonedMutexException) { locked = true; }
                     if (!locked) return 12;
-                    try { return args[0] == "--helper-start" ? Start(engine, config) : args.Length == 5 ? Stop(engine, config, Int32.Parse(args[3]), Int64.Parse(args[4])) : 11; }
+                    try
+                    {
+                        if (args[0] == "--helper-start") return args.Length == 3 ? Start(engine, config) : 11;
+                        // Five arguments keep the former secure behaviour; the sixth
+                        // carries the owner's Claude option, and an unknown value is refused.
+                        if (args.Length != 5 && args.Length != 6) return 11;
+                        bool watch = true;
+                        if (args.Length == 6)
+                        {
+                            if (args[5] != "watch" && args[5] != "nowatch") return 11;
+                            watch = args[5] == "watch";
+                        }
+                        return Stop(engine, config, Int32.Parse(args[3]), Int64.Parse(args[4]), watch);
+                    }
                     finally { mutex.ReleaseMutex(); }
                 }
             }
@@ -150,9 +165,11 @@ namespace KzVpn
             using (Process started = Process.Start(new ProcessStartInfo(engine, "run -c " + PathRules.Quote(config)) { WorkingDirectory = Path.GetDirectoryName(config), UseShellExecute = false, CreateNoWindow = true }))
                 return started == null ? 19 : 0;
         }
-        private static int Stop(string engine, string config, int id, long ticks)
+        private static int Stop(string engine, string config, int id, long ticks, bool watch)
         {
-            if (Process.GetProcessesByName("claude").Length != 0) return 15;
+            // The owner turned the Claude option off: this dialog no longer
+            // limits Claude, so its processes cannot keep the tunnel on either.
+            if (watch && Process.GetProcessesByName("claude").Length != 0) return 15;
             using (Process process = Process.GetProcessById(id))
             {
                 string path;
@@ -161,7 +178,7 @@ namespace KzVpn
                 using (var details = new ManagementObject("Win32_Process.Handle='" + id + "'")) { details.Get(); commandLine = details["CommandLine"] as string; }
                 if (!MatchesConfig(commandLine, config)) return 17;
                 if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != ticks) return 16;
-                if (Process.GetProcessesByName("claude").Length != 0) return 15;
+                if (watch && Process.GetProcessesByName("claude").Length != 0) return 15;
                 process.Kill();
                 return 0;
             }

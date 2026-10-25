@@ -33,6 +33,10 @@ node_modules/
 # --- Build outputs: rebuilt by Build.ps1 / Build-FullV4.ps1 ---
 VPS-Control/Transport/bin/*.exe
 VPS-Control/Builds/
+# Compiled locally from the same sources; never a source of truth.
+VPS-Control/KZ-VPN.exe
+VPS-Control/Apple/Checks.exe
+VPS-Control/Apple/.build/
 
 # --- Nested VCS ---
 # upstream is a partial clone of anton48/vk-turn-proxy-ios with local changes;
