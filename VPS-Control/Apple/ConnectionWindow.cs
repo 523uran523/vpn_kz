@@ -4,6 +4,8 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace KzVpn
 {
@@ -21,7 +23,7 @@ namespace KzVpn
         private readonly Button activate, site, download, reset, savePaths;
         private readonly StackPanel form = new StackPanel(), done = new StackPanel();
         private Thread worker;
-        private bool running, formatting;
+        private bool running, formatting, reformatScheduled;
 
         internal ConnectionWindow(Settings current, bool readOnly) : base("Подключение", 480, 856, false)
         {
@@ -34,15 +36,9 @@ namespace KzVpn
             form.Children.Add(Ui.Label("Ключ регистрации"));
             key = new TextBox { Margin = new Thickness(0, 6, 0, 2), Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(key, "Ключ регистрации");
-            key.TextChanged += delegate
-            {
-                if (formatting) return;
-                string formatted = FormatKey(key.Text);
-                if (formatted == key.Text) return;
-                formatting = true;
-                try { key.Text = formatted; key.CaretIndex = formatted.Length; }
-                finally { formatting = false; }
-            };
+            // Reformats only after the current input operation finished: rewriting Text
+            // inside TextChanged used to swallow most of a pasted key.
+            key.TextChanged += delegate { ReformatLater(key); };
             form.Children.Add(key);
             form.Children.Add(Ui.Text("Формат: KZVK-XXXX-XXXX-XXXX", 10, Ui.Muted).Below(4, 10));
 
@@ -51,6 +47,10 @@ namespace KzVpn
             AutomationProperties.SetName(callUrl, "Ссылка на звонок VK");
             form.Children.Add(callUrl);
             form.Children.Add(Ui.Text("vk.com, vk.ru, m.vk.com или vk.me — ссылка вида /call/join/", 10, Ui.Muted).Below(4, 10));
+            // Both fields get their own paste handling: it survives a locked clipboard and
+            // an elevated window, and it never drops characters the owner pasted.
+            AttachPaste(key);
+            AttachPaste(callUrl);
 
             activate = Ui.Action("Зарегистрировать", "Зарегистрировать устройство ключом", Activate);
             activate.Height = 44; activate.FontSize = 13; activate.Margin = new Thickness(0, 0, 0, 8);
@@ -103,15 +103,67 @@ namespace KzVpn
             return field;
         }
 
-        // Keeps the owner's key shape while typing: KZVK-XXXX-XXXX-XXXX.
+        // Deferring the reformat to Background priority keeps the paste/typing operation
+        // intact; rewriting Text synchronously inside TextChanged truncated the input.
+        private void ReformatLater(TextBox box)
+        {
+            if (formatting || reformatScheduled) return;
+            reformatScheduled = true;
+            Dispatcher.BeginInvoke((Action)delegate
+            {
+                reformatScheduled = false;
+                if (box != key) return;
+                string formatted = FormatKey(key.Text);
+                if (formatted == key.Text) return;
+                formatting = true;
+                try { key.Text = formatted; key.CaretIndex = formatted.Length; }
+                finally { formatting = false; }
+            }, DispatcherPriority.Background);
+        }
+
+        // Ctrl+V and Shift+Insert insert the clipboard text directly. The default TextBox
+        // paste reads the clipboard a second time, which silently fails for an elevated
+        // window and truncates the value while the key is being reformatted.
+        private void AttachPaste(TextBox box)
+        {
+            var binding = new CommandBinding(ApplicationCommands.Paste, delegate(object sender, ExecutedRoutedEventArgs e)
+            {
+                e.Handled = true;
+                string text = ReadClipboard();
+                if (text.Length == 0) return;
+                int start = box.SelectionStart;
+                string current = box.Text ?? "";
+                box.Text = current.Substring(0, start) + text + current.Substring(start + box.SelectionLength);
+                box.CaretIndex = Math.Min(start + text.Length, box.Text.Length);
+                if (box == key) ReformatLater(key);
+            }, delegate(object sender, CanExecuteRoutedEventArgs e) { e.CanExecute = true; e.Handled = true; });
+            box.CommandBindings.Add(binding);
+        }
+
+        // A clipboard read can fail (locked or empty): paste nothing rather than crash.
+        private static string ReadClipboard()
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
+                catch { System.Threading.Thread.Sleep(30); }
+            }
+            return "";
+        }
+
+        // Keeps the owner's key shape while typing or pasting: KZVK-XXXX-XXXX-XXXX.
+        // The server alphabet excludes 0, 1, I and O; such symbols are kept in place so
+        // pasted text is never silently shortened — ValidKey then rejects it visibly.
         internal static string FormatKey(string value)
         {
             var clean = new System.Text.StringBuilder();
             foreach (char symbol in (value ?? "").ToUpperInvariant())
-                if (symbol >= 'A' && symbol <= 'Z' || symbol >= '2' && symbol <= '9') clean.Append(symbol);
+                if (symbol >= 'A' && symbol <= 'Z' || symbol >= '0' && symbol <= '9') clean.Append(symbol);
             string text = clean.ToString();
             if (text.Length == 0) return "";
-            // The prefix is re-added below, so a prefix already typed must not double it.
+            // A half-typed prefix stays as typed; the dash appears with the first significant
+            // symbol, so "kzvk…" is not doubled into "KZVK-KZVK…".
+            if ("KZVK".StartsWith(text, StringComparison.Ordinal) && text.Length < 4) return text;
             if (text.StartsWith("KZVK", StringComparison.Ordinal)) text = text.Substring(4);
             if (text.Length > 12) text = text.Substring(0, 12);
             var parts = new System.Text.StringBuilder("KZVK");

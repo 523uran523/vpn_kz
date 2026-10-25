@@ -268,6 +268,11 @@ namespace KzVpn
                 Expect(ConnectionWindow.FormatKey("kzvk23456789abcd") == "KZVK-2345-6789-ABCD", "FormatKey cleans lowercase");
                 Expect(ConnectionWindow.FormatKey("KZVK-2345-67") == "KZVK-2345-67", "FormatKey partial key");
                 Expect(ConnectionWindow.FormatKey("invalid") == "KZVK-INVALI", "FormatKey formats non-prefix input");
+                // The server alphabet has no 0, 1, I or O: a pasted key must not be shortened.
+                Expect(ConnectionWindow.FormatKey("KZVK-1111-2222-3333") == "KZVK-1111-2222-3333", "FormatKey keeps pasted digits visible");
+                Expect(!EnrollClient.ValidKey("KZVK-1111-2222-3333"), "forbidden alphabet is rejected, not silently trimmed");
+                Expect(ConnectionWindow.FormatKey("KZVK") == "KZVK" && ConnectionWindow.FormatKey("KZ") == "KZ", "FormatKey keeps a half-typed prefix");
+                Expect(ConnectionWindow.FormatKey("kzvkabcdefghjklm") == "KZVK-ABCD-EFGH-JKLM", "FormatKey normalizes an unformatted paste");
 
                 // ── VkTestWindow ───────────────────────────────────────────────
                 var vkWindow = new VkTestWindow(defaults, true);
