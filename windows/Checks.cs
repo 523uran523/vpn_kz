@@ -261,6 +261,10 @@ namespace KzVpn
                 Expect(connButtons.Any(b => (b.Content as string) == "Зарегистрировать"), "register button present");
                 Expect(connButtons.Any(b => (b.Content as string) == "Получить ключ на сайте"), "get key on site button present");
                 Expect(connButtons.Any(b => (b.Content as string) == "Сохранить пути"), "save paths button present");
+                // Both registration entries carry a visible paste control: an elevated window
+                // does not reliably receive Ctrl+V, and a bare TextBox has no context menu.
+                Expect(connButtons.Count(b => (b.Content as string) == "Вставить") == 2, "key and call URL each have a paste button");
+                Expect(connFields[0].ContextMenu != null && connFields[1].ContextMenu != null, "registration entries have an edit context menu");
                 Expect(connButtons.Any(b => (b.ToolTip as string ?? "").Contains("anton48/vk-turn-proxy-ios")), "TURN project link preserved in connection");
                 Expect(connButtons.Any(b => (b.ToolTip as string ?? "").Contains("sing-box-1.14.1")), "sing-box download link preserved in connection");
                 Expect(Children<TextBlock>(conn.Surface).Any(t => t.Text.Contains("TUN-профиль sing-box, не transport.json")), "full VPN profile distinguished from transport configuration");

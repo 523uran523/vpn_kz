@@ -21,5 +21,5 @@ $options += @("$PSScriptRoot\NetworkBench.cs", "$PSScriptRoot\BenchWindow.cs", "
 $options += "$PSScriptRoot\SettingsWindow.cs"
 & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' @options
 if ($LASTEXITCODE -ne 0) { throw 'Checks compilation failed.' }
-& "$PSScriptRoot\Checks.exe" "$appRoot\design"
+& "$PSScriptRoot\Checks.exe" "$PSScriptRoot\design"
 if ($LASTEXITCODE -ne 0) { throw 'Read-only checks failed.' }

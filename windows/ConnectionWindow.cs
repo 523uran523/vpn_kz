@@ -33,17 +33,12 @@ namespace KzVpn
             var intro = Ui.Text("Один ключ регистрирует одно устройство. Ключ устройства создаётся на этом компьютере и не передаётся в открытом виде.", 11.5, Ui.Muted);
             intro.Margin = new Thickness(0, 5, 0, 10); panel.Children.Add(intro);
 
-            form.Children.Add(Ui.Label("Ключ регистрации"));
-            key = new TextBox { Margin = new Thickness(0, 6, 0, 2), Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(key, "Ключ регистрации");
-            form.Children.Add(key);
-            form.Children.Add(Ui.Text("Формат: KZVK-XXXX-XXXX-XXXX", 10, Ui.Muted).Below(4, 10));
+            key = new TextBox { Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
+            key.TextChanged += delegate { ReformatLater(key); };
+            form.Children.Add(Entry(key, "Ключ регистрации", "Формат: KZVK-XXXX-XXXX-XXXX", "Вставить ключ регистрации из буфера обмена"));
 
-            form.Children.Add(Ui.Label("Ссылка на звонок VK"));
-            callUrl = new TextBox { Margin = new Thickness(0, 6, 0, 2), Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(callUrl, "Ссылка на звонок VK");
-            form.Children.Add(callUrl);
-            form.Children.Add(Ui.Text("vk.com, vk.ru, m.vk.com или vk.me — ссылка вида /call/join/", 10, Ui.Muted).Below(4, 10));
+            callUrl = new TextBox { Height = 38, VerticalContentAlignment = VerticalAlignment.Center };
+            form.Children.Add(Entry(callUrl, "Ссылка на звонок VK", "vk.com, vk.ru, m.vk.com или vk.me — ссылка вида /call/join/", "Вставить ссылку на звонок из буфера обмена"));
 
             activate = Ui.Action("Зарегистрировать", "Зарегистрировать устройство ключом", Activate);
             activate.Height = 44; activate.FontSize = 13; activate.Margin = new Thickness(0, 0, 0, 8);
@@ -99,6 +94,74 @@ namespace KzVpn
             return field;
         }
 
+        // A registration entry is label + field + paste button + hint. The paste button is
+        // drawn on purpose: a plain WPF TextBox has no context menu of its own, so an owner
+        // whose Ctrl+V is swallowed by an elevated window had no way to enter a key at all.
+        private FrameworkElement Entry(TextBox field, string label, string hint, string pasteLabel)
+        {
+            var group = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            group.Children.Add(Ui.Label(label));
+            var row = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            field.Margin = new Thickness(0, 0, 7, 0);
+            AutomationProperties.SetName(field, label);
+            field.ContextMenu = EditMenu(field, pasteLabel);
+            row.Children.Add(field);
+            var paste = Ui.Button("Вставить", pasteLabel, delegate { PasteInto(field); });
+            paste.Width = 84; paste.Height = 38; paste.FontSize = 12; paste.Padding = new Thickness(0);
+            Grid.SetColumn(paste, 1); row.Children.Add(paste);
+            group.Children.Add(row);
+            group.Children.Add(Ui.Text(hint, 10, Ui.Muted).Below(4, 0));
+            return group;
+        }
+
+        private ContextMenu EditMenu(TextBox field, string pasteLabel)
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(MenuItem("Вставить", pasteLabel, delegate { PasteInto(field); }));
+            menu.Items.Add(MenuItem("Скопировать", "Скопировать выделенное", delegate
+            {
+                if (!String.IsNullOrEmpty(field.SelectedText)) Clipboard.SetText(field.SelectedText);
+            }));
+            menu.Items.Add(MenuItem("Очистить", "Очистить поле", delegate { field.Clear(); }));
+            return menu;
+        }
+
+        private static MenuItem MenuItem(string title, string label, RoutedEventHandler click)
+        {
+            var item = new MenuItem { Header = title, ToolTip = label };
+            AutomationProperties.SetName(item, label);
+            item.Click += click; return item;
+        }
+
+        // The clipboard is read here instead of relying on ApplicationCommands.Paste:
+        // an elevated window does not always receive Ctrl+V from an unelevated source,
+        // and a busy clipboard must report that instead of silently dropping the key.
+        private void PasteInto(TextBox box)
+        {
+            string text = ReadClipboard();
+            if (text.Length == 0) { Fail("Буфер обмена пуст или занят. Скопируйте значение заново и повторите."); return; }
+            string current = box.Text ?? "";
+            int start = Math.Min(box.SelectionStart, current.Length);
+            int length = Math.Min(box.SelectionLength, current.Length - start);
+            box.Text = current.Substring(0, start) + text + current.Substring(start + length);
+            box.CaretIndex = Math.Min(start + text.Length, box.Text.Length);
+            box.Focus();
+            if (box == key) ReformatLater(key);
+            status.Visibility = Visibility.Collapsed;
+        }
+
+        private static string ReadClipboard()
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try { return Clipboard.ContainsText() ? Clipboard.GetText().Trim() : ""; }
+                catch { System.Threading.Thread.Sleep(30); }
+            }
+            return "";
+        }
+
         // Deferring the reformat to Background priority keeps the paste/typing operation
         // intact; rewriting Text synchronously inside TextChanged truncated the input.
         private void ReformatLater(TextBox box)
@@ -115,44 +178,6 @@ namespace KzVpn
                 try { key.Text = formatted; key.CaretIndex = formatted.Length; }
                 finally { formatting = false; }
             }, DispatcherPriority.Background);
-        }
-
-        private void AttachPaste(TextBox box)
-        {
-            var binding = new CommandBinding(ApplicationCommands.Paste, delegate(object sender, ExecutedRoutedEventArgs e)
-            {
-                e.Handled = true;
-                string text = ReadClipboard();
-                if (text.Length == 0) return;
-                int start = box.SelectionStart;
-                string current = box.Text ?? "";
-                if (start > current.Length) start = current.Length;
-                box.Text = current.Substring(0, start) + text + current.Substring(Math.Min(start + box.SelectionLength, current.Length));
-                box.CaretIndex = Math.Min(start + text.Length, box.Text.Length);
-                if (box == key) ReformatLater(key);
-            }, delegate(object sender, CanExecuteRoutedEventArgs e)
-            {
-                e.CanExecute = true;
-                e.Handled = true;
-            });
-            box.CommandBindings.Add(binding);
-        }
-
-        private static string ReadClipboard()
-        {
-            for (int attempt = 0; attempt < 3; attempt++)
-            {
-                try
-                {
-                    if (Clipboard.ContainsText()) return Clipboard.GetText();
-                    return "";
-                }
-                catch
-                {
-                    System.Threading.Thread.Sleep(25);
-                }
-            }
-            return "";
         }
 
         // Keeps the owner's key shape while typing or pasting: KZVK-XXXX-XXXX-XXXX.

@@ -37,6 +37,8 @@ transport/Builds/
 windows/KZ-VPN.exe
 windows/Checks.exe
 windows/.build/
+# Temporary folders Checks.exe writes next to the design previews.
+windows/design/checks-*/
 
 # --- Nested VCS ---
 # upstream is a partial clone of anton48/vk-turn-proxy-ios with local changes;
