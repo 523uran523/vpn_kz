@@ -47,10 +47,6 @@ namespace KzVpn
             AutomationProperties.SetName(callUrl, "Ссылка на звонок VK");
             form.Children.Add(callUrl);
             form.Children.Add(Ui.Text("vk.com, vk.ru, m.vk.com или vk.me — ссылка вида /call/join/", 10, Ui.Muted).Below(4, 10));
-            // Both fields get their own paste handling: it survives a locked clipboard and
-            // an elevated window, and it never drops characters the owner pasted.
-            AttachPaste(key);
-            AttachPaste(callUrl);
 
             activate = Ui.Action("Зарегистрировать", "Зарегистрировать устройство ключом", Activate);
             activate.Height = 44; activate.FontSize = 13; activate.Margin = new Thickness(0, 0, 0, 8);
@@ -119,36 +115,6 @@ namespace KzVpn
                 try { key.Text = formatted; key.CaretIndex = formatted.Length; }
                 finally { formatting = false; }
             }, DispatcherPriority.Background);
-        }
-
-        // Ctrl+V and Shift+Insert insert the clipboard text directly. The default TextBox
-        // paste reads the clipboard a second time, which silently fails for an elevated
-        // window and truncates the value while the key is being reformatted.
-        private void AttachPaste(TextBox box)
-        {
-            var binding = new CommandBinding(ApplicationCommands.Paste, delegate(object sender, ExecutedRoutedEventArgs e)
-            {
-                e.Handled = true;
-                string text = ReadClipboard();
-                if (text.Length == 0) return;
-                int start = box.SelectionStart;
-                string current = box.Text ?? "";
-                box.Text = current.Substring(0, start) + text + current.Substring(start + box.SelectionLength);
-                box.CaretIndex = Math.Min(start + text.Length, box.Text.Length);
-                if (box == key) ReformatLater(key);
-            }, delegate(object sender, CanExecuteRoutedEventArgs e) { e.CanExecute = true; e.Handled = true; });
-            box.CommandBindings.Add(binding);
-        }
-
-        // A clipboard read can fail (locked or empty): paste nothing rather than crash.
-        private static string ReadClipboard()
-        {
-            for (int attempt = 0; attempt < 3; attempt++)
-            {
-                try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
-                catch { System.Threading.Thread.Sleep(30); }
-            }
-            return "";
         }
 
         // Keeps the owner's key shape while typing or pasting: KZVK-XXXX-XXXX-XXXX.
