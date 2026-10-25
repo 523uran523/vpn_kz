@@ -50,7 +50,7 @@ sing-box/VLESS+Reality на TCP 443, и VK-туннель через userspace W
 - [docs/server.md](docs/server.md), [docs/windows.md](docs/windows.md),
   [docs/android.md](docs/android.md), [docs/ios.md](docs/ios.md).
 - [docs/architecture.md](docs/architecture.md), [docs/decisions.md](docs/decisions.md),
-  [docs/history.md](docs/history.md).
+  [docs/history.md](docs/history.md), [docs/roadmap.md](docs/roadmap.md).
 
 ## Безопасность
 
