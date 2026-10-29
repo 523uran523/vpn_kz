@@ -1,0 +1,14 @@
+# Add inside the existing Caddy site for kzvk.212-19-134-251.sslip.io:8443
+#
+# All update traffic is reverse-proxied to the Python service.  Keeping both
+# the JSON API and the APK download on the same host avoids mixed-content and
+# certificate problems on Android.
+#
+# Example (merged into the existing Caddyfile):
+#
+# kzvk.212-19-134-251.sslip.io:8443 {
+#     ... existing routes (enrollment) ...
+#
+#     @updates path /api/updates/* /apk/*
+#     reverse_proxy @updates 127.0.0.1:8100
+# }

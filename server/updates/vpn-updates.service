@@ -1,0 +1,29 @@
+[Unit]
+Description=Self-hosted APK update service for all VPN/Flutter apps
+Documentation=file:///opt/vpn-updates/apk-updates.py
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /opt/vpn-updates/apk-updates.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/vpn-updates
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=VPN_UPDATES_ROOT=/var/lib/vpn-updates
+Environment=VPN_UPDATES_MANIFEST=/var/lib/vpn-updates/manifest.json
+Environment=VPN_UPDATES_APK_DIR=/var/lib/vpn-updates/apk
+Environment=VPN_UPDATES_BASE_URL=https://kzvk.212-19-134-251.sslip.io:8443
+# Secret is optional for the read-only update check endpoint.
+# Set it to enable POST /api/updates/publish from automation.
+# Environment=VPN_UPDATES_ADMIN_SECRET=REPLACE_WITH_LONG_RANDOM_SECRET
+
+[Install]
+WantedBy=multi-user.target

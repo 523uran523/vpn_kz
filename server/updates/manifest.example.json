@@ -1,0 +1,60 @@
+{
+  "updated_at": "2026-10-29T00:00:00+00:00",
+  "apps": {
+    "com.mastersapp.masters": {
+      "app_id": "com.mastersapp.masters",
+      "latest_version_code": 2,
+      "latest_version_name": "0.2.0",
+      "min_supported_version_code": 1,
+      "apk_file": "masters-v0.2.0.apk",
+      "apk_url": "https://kzvk.212-19-134-251.sslip.io:8443/apk/masters-v0.2.0.apk",
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "changelog": "Первая публикация через систему самообновления.",
+      "force_update": false
+    },
+    "com.readingapp.reading": {
+      "app_id": "com.readingapp.reading",
+      "latest_version_code": 1,
+      "latest_version_name": "0.1.0",
+      "min_supported_version_code": 1,
+      "apk_file": "reading-v0.1.0.apk",
+      "apk_url": "https://kzvk.212-19-134-251.sslip.io:8443/apk/reading-v0.1.0.apk",
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "changelog": "Первая публикация через систему самообновления.",
+      "force_update": false
+    },
+    "com.meaxis.app": {
+      "app_id": "com.meaxis.app",
+      "latest_version_code": 1,
+      "latest_version_name": "0.2.0",
+      "min_supported_version_code": 1,
+      "apk_file": "meaxis-v0.2.0.apk",
+      "apk_url": "https://kzvk.212-19-134-251.sslip.io:8443/apk/meaxis-v0.2.0.apk",
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "changelog": "Первая публикация через систему самообновления.",
+      "force_update": false
+    },
+    "local.kzvk.android": {
+      "app_id": "local.kzvk.android",
+      "latest_version_code": 8,
+      "latest_version_name": "0.1.7",
+      "min_supported_version_code": 7,
+      "apk_file": "vk-tunnel-v0.1.7.apk",
+      "apk_url": "https://kzvk.212-19-134-251.sslip.io:8443/apk/vk-tunnel-v0.1.7.apk",
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "changelog": "Первая публикация через систему самообновления.",
+      "force_update": false
+    },
+    "local.kzvk.android.test": {
+      "app_id": "local.kzvk.android.test",
+      "latest_version_code": 8,
+      "latest_version_name": "0.1.7",
+      "min_supported_version_code": 1,
+      "apk_file": "vk-tunnel-test-v0.1.7.apk",
+      "apk_url": "https://kzvk.212-19-134-251.sslip.io:8443/apk/vk-tunnel-test-v0.1.7.apk",
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "changelog": "Тестовая сборка.",
+      "force_update": false
+    }
+  }
+}
