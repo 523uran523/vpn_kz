@@ -3,7 +3,11 @@ package local.kzvk.android;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -54,6 +58,28 @@ public final class MainActivity extends Activity {
     private String currentMode="VK";
     private boolean modeInitialized=false;
     private ConnectivityManager.NetworkCallback autoWatch;
+    private boolean updatePending;
+
+    /** Android сообщает итог PackageInstaller только этим broadcast-приёмником. */
+    private final BroadcastReceiver installResult=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            int status=intent.getIntExtra(PackageInstaller.EXTRA_STATUS,PackageInstaller.STATUS_FAILURE);
+            if(status==PackageInstaller.STATUS_PENDING_USER_ACTION){
+                Intent confirm=intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if(confirm!=null){try{startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}}
+                return;
+            }
+            if(!updatePending)return;
+            updatePending=false;
+            boolean ok=status==PackageInstaller.STATUS_SUCCESS;
+            String detail=intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            LogStore.event(MainActivity.this,"update install status="+status+(detail==null||detail.isEmpty()?"":" "+detail));
+            if(ok)return;
+            String problem=UpdateChecker.message(status==PackageInstaller.STATUS_FAILURE_BLOCKED?"install_denied":"install_failed");
+            runOnUiThread(()->new AlertDialog.Builder(MainActivity.this).setTitle("Обновление не установлено")
+                .setMessage(problem).setPositiveButton("Понятно",null).show());
+        }
+    };
 
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
@@ -206,11 +232,16 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams benchGap=new LinearLayout.LayoutParams(-1,-2);benchGap.setMargins(0,dp(10),0,0);
         card.addView(benchRow,benchGap);
 
+        final LinearLayout updateRow=(LinearLayout)settingsRow(R.drawable.ic_update,0xFF38BDF8,0xFF0284C7,"Обновление",UpdateChecker.summary(this),null);
+        LinearLayout.LayoutParams updateGap=new LinearLayout.LayoutParams(-1,-2);updateGap.setMargins(0,dp(10),0,0);
+        card.addView(updateRow,updateGap);
+
         final AlertDialog dialog=new AlertDialog.Builder(this).setView(card).create();
         connectRow.setOnClickListener(v->{dialog.dismiss();showConnectionDialog();});
         benchRow.setOnClickListener(v->{dialog.dismiss();showBenchDialog();});
         autoRow.setOnClickListener(v->setAutoMode(!ProfileStore.autoMode(this),toggle));
         toggle.setOnToggleListener(value->setAutoMode(value,toggle));
+        updateRow.setOnClickListener(v->checkUpdate(updateRow,dialog));
         dialog.show();
         if(dialog.getWindow()!=null){
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -469,6 +500,113 @@ public final class MainActivity extends Activity {
             dialog.getWindow().setLayout(dp(340),-2);
         }
     }
+    /** Раздел «Обновление»: проверка, скачивание с контролем SHA-256 и установка. */
+    private void checkUpdate(final LinearLayout row,final AlertDialog settings){
+        setRowSubtitle(row,"Проверяем сервер обновлений…",0xFF9FB2CC);
+        io.execute(()->{
+            UpdateChecker.Info info=null;String problem=null;
+            try { info=UpdateChecker.check(this,true); }
+            catch(UpdateChecker.Failure failure){problem=UpdateChecker.message(failure.code);LogStore.event(this,"update check failed "+failure.code);}
+            final UpdateChecker.Info found=info;final String error=problem;
+            runOnUiThread(()->{
+                if(error!=null){setRowSubtitle(row,error,0xFFFF8F8F);return;}
+                renderUpdateRow(row);
+                settings.dismiss();
+                showUpdateDialog(found);
+            });
+        });
+    }
+    private void renderUpdateRow(LinearLayout row){
+        UpdateChecker.Info info=UpdateChecker.cached(this);
+        setRowSubtitle(row,UpdateChecker.summary(this),info!=null&&info.force?0xFFFF8F8F:info!=null&&info.update?0xFF38BDF8:0xFF7C93B1);
+    }
+    /** Подзаголовок строки настроек — второй TextView вложенного блока с текстами. */
+    private void setRowSubtitle(View row,String text,int color){
+        if(!(row instanceof LinearLayout))return;
+        View block=((LinearLayout)row).getChildAt(1);
+        if(!(block instanceof LinearLayout))return;
+        View subtitle=((LinearLayout)block).getChildAt(1);
+        if(subtitle instanceof TextView){((TextView)subtitle).setText(text);((TextView)subtitle).setTextColor(color);}
+    }
+    private void showUpdateDialog(final UpdateChecker.Info info){
+        LinearLayout card=dialogCard("ОБНОВЛЕНИЕ");
+        StringBuilder text=new StringBuilder();
+        text.append("Установлено: ").append(UpdateChecker.versionName(this))
+            .append(" (").append(UpdateChecker.versionCode(this)).append(")\n");
+        if(info.update)text.append("Доступно: ").append(info.latestName)
+            .append(" (").append(info.latestCode).append(")\n");
+        if(!info.changelog.isEmpty())text.append('\n').append(info.changelog);
+        card.addView(note(info.update?text.toString():"Установлена актуальная версия "+UpdateChecker.versionName(this)+".",
+            info.update?0xFFE7EEF8:0xFF9FB2CC));
+
+        final TextView hint=note("",0xFF9FB2CC);
+        if(info.update)card.addView(hint);
+
+        final TextView actionButton;
+        if(!info.update){
+            actionButton=action("Закрыть",0xFF24344E,0xFF17263D);
+            actionButton.setTextColor(0xFF9FB2CC);
+        } else {
+            actionButton=action(info.force?"Обновить обязательно":"Обновить до "+info.latestName,0xFF38BDF8,0xFF0284C7);
+        }
+        card.addView(actionButton);
+
+        final AlertDialog dialog=new AlertDialog.Builder(this).setView(card)
+            .setCancelable(!info.force).create();
+        if(!info.update)actionButton.setOnClickListener(v->dialog.dismiss());
+        else {
+            final Runnable install=new Runnable(){public void run(){
+                if(!UpdateChecker.canInstall(MainActivity.this)){
+                    hint.setText("Android требует разрешить установку из неизвестных источников для VK Tunnel.");
+                    hint.setTextColor(0xFFFF8F8F);
+                    actionButton.setText("Открыть настройки");
+                    // Обязательное обновление нельзя заблокировать намертво: без
+                    // системного экрана настроек владелец не выбрал бы разрешение.
+                    dialog.setCancelable(true);
+                    actionButton.setOnClickListener(w->{dialog.dismiss();
+                        try{startActivity(UpdateChecker.permissionIntent(MainActivity.this));}catch(Exception ignored){}});
+                    return;
+                }
+                startInstall(info,actionButton,hint,dialog);
+            }};
+            actionButton.setOnClickListener(v->install.run());
+        }
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(dp(340),-2);
+        }
+    }
+    /** Скачивание идёт в фоне: прогресс в той же строке, установка — через PackageInstaller. */
+    private void startInstall(final UpdateChecker.Info info,final TextView button,final TextView status,final AlertDialog dialog){
+        button.setEnabled(false);button.setAlpha(0.6f);button.setText("Скачиваем…");
+        status.setTextColor(0xFF9FB2CC);status.setText("Перед установкой проверим контрольную сумму APK.");
+        io.execute(()->{
+            String problem=null;
+            try {
+                java.io.File apk=UpdateChecker.download(this,info,(done,total)->runOnUiThread(()->
+                    status.setText("Загружено "+UpdateChecker.volume(done)+(total>0?" из "+UpdateChecker.volume(total):"…"))));
+                updatePending=true;
+                UpdateChecker.install(this,apk,UpdateChecker.installToken(this));
+                LogStore.event(this,"update install committed v"+info.latestName);
+            } catch(UpdateChecker.Failure failure){
+                problem=UpdateChecker.message(failure.code);updatePending=false;
+                LogStore.event(this,"update failed "+failure.code);
+            }
+            final String error=problem;
+            runOnUiThread(()->{
+                button.setEnabled(true);button.setAlpha(1f);
+                if(error==null){
+                    button.setText("Установка запущена");
+                    status.setText("Подтвердите установку в системном окне.");
+                    dialog.setCancelable(true);
+                    return;
+                }
+                button.setText("Повторить");
+                status.setTextColor(0xFFFF8F8F);status.setText(error);
+            });
+        });
+    }
     private void setAutoMode(boolean value,MiniToggleView toggle){
         ProfileStore.setAutoMode(this,value);
         toggle.setChecked(value,true);
@@ -531,7 +669,17 @@ public final class MainActivity extends Activity {
             final boolean success=ok;if(ok)LogStore.event(this,"imported profile from pc");
             runOnUiThread(()->{render();if(!success)new AlertDialog.Builder(this).setTitle("Настройки с ПК не приняты").setMessage("Файл не прошёл проверку. Прежние настройки сохранены.").setPositiveButton("Понятно",null).show();});});
     }
-    @Override protected void onResume(){super.onResume();consumeUsbSettings();if(ProfileStore.autoMode(this)){applyAutoMode();startAutoWatch();}handler.post(refresh);}
-    @Override protected void onPause(){stopAutoWatch();handler.removeCallbacks(refresh);super.onPause();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(installResult,new IntentFilter(UpdateChecker.INSTALL_ACTION),Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installResult,new IntentFilter(UpdateChecker.INSTALL_ACTION));
+        consumeUsbSettings();
+        if(ProfileStore.autoMode(this)){applyAutoMode();startAutoWatch();}
+        handler.post(refresh);
+    }
+    @Override protected void onPause(){
+        try{unregisterReceiver(installResult);}catch(Exception ignored){}
+        stopAutoWatch();handler.removeCallbacks(refresh);super.onPause();
+    }
     @Override protected void onDestroy(){stopAutoWatch();io.shutdown();super.onDestroy();}
 }
