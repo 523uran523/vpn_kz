@@ -7,7 +7,7 @@
 
 - ApplicationId `local.kzvk.android.test`, ярлык «VK Tunnel Test», arm64-v8a;
   versionCode/versionName берутся из того же манифеста, что и у основного
-  приложения (сейчас 8 / 0.1.7).
+  приложения (сейчас 9 / 0.1.8).
 - Ставится рядом с `local.kzvk.android` и не обновляет его: пакеты разные,
   ключ подписи общий development.
 - Сборка: `Android/Build.ps1 -AppId local.kzvk.android.test -Label "VK Tunnel Test"`.
@@ -56,18 +56,42 @@
 - Регистрация с телефона и включение VPN агентом **не выполнялись** — это
   owner-тест.
 
+## Обновление до 0.1.8 (30.10.2026)
+
+- **Автообновление** (`UpdateChecker`, строка «Обновление» в настройках):
+  `GET /api/updates/check?app_id=<package>&version_code=<code>` на том же
+  хосте, что и регистрация. Версии сравниваются только как целые
+  `versionCode`; `current < min_supported` → обязательное обновление.
+- APK скачивается во внутренний кеш, SHA-256 сверяется до установки, при
+  расхождении файл удаляется. Установка идёт через `PackageInstaller`
+  (FileProvider из `AUTO_UPDATE_PROMPT.md` не использован: приложение
+  собирается без androidx, а сессия PackageInstaller его не требует).
+  Результат приходит в broadcast-приёмник, привязанный к PendingIntent-token.
+- Разрешение `REQUEST_INSTALL_PACKAGES`; на Android O+ владелец включает
+  установку из неизвестных источников в системном экране.
+- Проверка кешируется на 12 минут (сервер отдаёт 30 запросов в минуту на
+  адрес). При недоступности сервиса показывается сообщение, VPN работает.
+- Публикация: `apk-updates.py --publish --app-id local.kzvk.android
+  --version-code 9 --version-name 0.1.8 --min-supported 7`; endpoint для
+  `version_code=8` отвечает `update_available: true`, для `9` — `false`,
+  GET `/apk/vk-tunnel-v0.1.8.apk` отдаёт 16 139 359 байт с совпадающим
+  SHA-256. `kzvk-enroll` и `vpn-updates` — active.
+
 ## Установленная версия
 
 - Приложение: `VK Tunnel`, package `local.kzvk.android`.
-- versionName `0.1.7`, versionCode `8`, minSdk 26 (Android 8), targetSdk 35,
-  arm64-v8a.
-- APK: `android\Releases\0.1.7\VK-Tunnel-0.1.7-arm64.apk`,
-  16 131 092 байта.
-- SHA256: `813B14621AABD041F36EDDD3AC48A32BECBD600D121DE939D3F9C511A4B52487`.
+- На телефоне: versionName `0.1.7`, versionCode `8`.
+- Собрано и опубликовано на сервере: versionName `0.1.8`, versionCode `9`,
+  minSdk 26 (Android 8), targetSdk 35, arm64-v8a.
+- APK: `android\Releases\0.1.8\VK-Tunnel-0.1.8-arm64.apk`,
+  16 139 359 байт.
+- SHA256: `E67EDB6E8A310BEC94DA46A8B8D117D38EB9FA39DE0004D7DF2EB04CC44727E9`.
 - APK development-signed/debuggable.
-- Обновление поставлено поверх 0.1.6 (`adb install -r`): данные, профили в
-  AndroidKeyStore и `no_backup` сохранились. Предыдущая 0.1.6 остаётся в
-  `Releases\0.1.6` и в Git как immutable-артефакт.
+- 0.1.8 на телефон ещё не ставилась: сборка, подпись и публикация на сервер
+  выполнены, установка и проверка кнопки «Обновление» — owner-тест.
+- 0.1.7 установлена поверх 0.1.6 (`adb install -r`): данные, профили в
+  AndroidKeyStore и `no_backup` сохранились. Предыдущие `Releases\0.1.6` и
+  `Releases\0.1.7` остаются в Git как immutable-артефакты.
 
 Профили KZ и VK импортированы в приложение. Агент не нажимал Connect и не
 выполнял сетевых испытаний. Владелец должен сам включить VPN на телефоне и
@@ -162,7 +186,9 @@ JSON schema: server, `vk_call_url`, private_key, peer_public_key, address
 - Для PowerShell-скриптов Android может требоваться PowerShell 7; не
   подменять toolchain и не запускать сборку без задачи.
 - `Android/.build` — regenerable cache; в эталонном дереве его нет.
-- Не перезаписывать `Releases/0.1.6` и `Releases/0.1.7`: это immutable-артефакты.
+- Не перезаписывать `Releases/0.1.6`, `Releases/0.1.7` и `Releases/0.1.8`:
+  это immutable-артефакты. На сервере при публикации новой версии старый APK
+  того же `app_id` удаляется, поэтому там лежит только актуальный.
 
 ## scrcpy / USB
 
