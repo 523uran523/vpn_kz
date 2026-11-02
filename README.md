@@ -58,3 +58,6 @@ sing-box/VLESS+Reality на TCP 443, и VK-туннель через userspace W
 агентом, не менять серверные службы/firewall/DNS/proxy без согласованного
 задания, не публиковать пароли, приватные ключи, UUID, `vk_call_url` и полные
 профили. Старый сервер `.208` и старые сборки — только история.
+
+## APK/test сервер
+См. [docs/tecno-server.md](docs/tecno-server.md).
