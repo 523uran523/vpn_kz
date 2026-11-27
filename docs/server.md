@@ -62,6 +62,17 @@
   существующие users/peers; перезапускает `sing-box.service` (1–3 с) и
   `kz-vk-backend`, а relay — если был активен.
 
+### Подготовлено, но не развёрнуто
+
+В `server/enrollment/kzvk_enroll.py` (закоммичено, в сервис **не выложено**)
+потраченный ключ, предъявленный тем же `device_id`, повторно выдаёт те же
+профили без переаллокации адреса и без перезапуска служб (`recovered: true`);
+чужое устройство по-прежнему получает `key_already_used`. Тест
+`test_retry_after_lost_answer_reissues_same_profiles` в `test_enroll.py`.
+Развёртывание меняет работу `kzvk-enroll` и требует отдельного согласия
+владельца. Пока правка не выложена, потерянный ответ на активации означает,
+что нужен новый ключ.
+
 ## Профили и ключи
 
 - Windows KZ: `C:\Users\523ur\VPS\Windows\kz-vps-client.json`; engine
