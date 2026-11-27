@@ -206,7 +206,8 @@ namespace KzVpn
                 Expect(!Helper.TrustedEngine(typeof(Checks).Assembly.Location), "changed executable rejected");
                 string folder = Path.Combine(scratchRoot, "settings-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
                 string file = Path.Combine(folder, "settings.xml"); var sample = defaults.Copy(); sample.Save(file); var loaded = Settings.Read(file); Expect(loaded.Engine == sample.Engine && loaded.StandardConfig == sample.StandardConfig, "settings round trip");
-                sample.VkConfig = "C:\\private\\vk.json"; sample.Save(file); loaded = Settings.Read(file); Expect(loaded.VkConfig == sample.VkConfig, "atomic settings replacement");
+                string privateProfile = Path.Combine(scratch, "vk-private.json"); File.WriteAllText(privateProfile, "{}");
+                sample.VkConfig = privateProfile; sample.Save(file); loaded = Settings.Read(file); Expect(loaded.VkConfig == sample.VkConfig, "atomic settings replacement");
                 sample.VkConnections = 4; sample.VkUdp = true; sample.Save(file); loaded = Settings.Read(file);
                 Expect(loaded.VkConnections == 4 && loaded.VkUdp, "tuning settings round trip");
                 sample.VkVariant = 1; sample.Save(file); loaded = Settings.Read(file);
@@ -222,6 +223,29 @@ namespace KzVpn
                 Expect(!loaded.ClaudeWatch, "explicit ClaudeWatch false persists");
                 sample.ClaudeWatch = true; sample.Save(file); loaded = Settings.Read(file);
                 Expect(loaded.ClaudeWatch, "explicit ClaudeWatch true persists");
+
+                // The deleted VPS-Control tree left a dead helper path in the saved
+                // settings. It cannot be used and would block saving the dialog, so a
+                // dead optional path is replaced by the bundled component.
+                var deadPaths = System.Xml.Linq.XElement.Load(file);
+                deadPaths.Element("TurnClient").Value = "C:\\Users\\523ur\\Documents\\MyProjects\\VPN\\VPS-Control\\Transport\\bin\\kz-vk-full-transport.exe";
+                deadPaths.Element("VkConfig").Value = "C:\\deleted\\sing-box-vk-full-v1.json";
+                deadPaths.Save(file);
+                loaded = Settings.Read(file);
+                Expect(loaded.TurnClient == VkRuntime.DefaultHelper, "dead helper path falls back to the bundled helper");
+                Expect(PathRules.Found(loaded.TurnClient), "fallback helper really exists");
+                Expect(loaded.VkConfig == VkRuntime.DefaultProfile, "dead VK profile path falls back to the private default");
+                // Validation may still report the ordinary profile before the
+                // enrollment section creates it; the optional paths must not.
+                string migratedError = PathRules.Validate(loaded);
+                Expect(migratedError == null || !migratedError.Contains("Один из выбранных файлов"), "migrated optional paths pass path validation");
+                // A path that still exists is never replaced.
+                var livePaths = System.Xml.Linq.XElement.Load(file);
+                livePaths.Element("TurnClient").Value = VkRuntime.DefaultHelper;
+                livePaths.Element("VkConfig").Value = VkRuntime.DefaultProfile;
+                livePaths.Save(file);
+                loaded = Settings.Read(file);
+                Expect(loaded.TurnClient == VkRuntime.DefaultHelper && loaded.VkConfig == VkRuntime.DefaultProfile, "existing paths are preserved");
 
                 // ── EnrollmentSetup (synthetic server answer) ──────────────────
                 // These fixtures reproduce the documented answer shape; they are not a
@@ -565,8 +589,12 @@ namespace KzVpn
                 var edits = connFields.ToDictionary(t => AutomationProperties.GetName(t));
                 edits["Клиент sing-box.exe"].Text = "C:\\edited\\sing-box.exe";
                 edits["Профиль обычного VPN"].Text = "C:\\edited\\ordinary.json";
-                edits["Клиент TURN"].Text = "C:\\edited\\turn.exe";
-                edits["Профиль VK"].Text = "C:\\edited\\vk.json";
+                // A dead optional path is replaced on load, so the round-trip case uses
+                // files that exist — exactly what the dialog's validator accepts.
+                string editedTurn = Path.Combine(scratch, "edited-turn.exe"); File.WriteAllText(editedTurn, "stub");
+                string editedVk = Path.Combine(scratch, "edited-vk.json"); File.WriteAllText(editedVk, "{}");
+                edits["Клиент TURN"].Text = editedTurn;
+                edits["Профиль VK"].Text = editedVk;
                 var edited = conn.CandidatePaths();
                 Expect(edited.Engine == edits["Клиент sing-box.exe"].Text && edited.StandardConfig == edits["Профиль обычного VPN"].Text && edited.WireGuard == defaults.WireGuard && edited.TurnClient == edits["Клиент TURN"].Text && edited.VkConfig == edits["Профиль VK"].Text, "four edited paths flow to settings; legacy WireGuard path retained");
                 string editedFolder = Path.Combine(scratchRoot, "edited-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(editedFolder);

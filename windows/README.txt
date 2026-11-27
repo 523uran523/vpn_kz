@@ -1,4 +1,4 @@
-KZ VPN — личная Windows-сборка 2026.11.27.3
+KZ VPN — личная Windows-сборка 2026.11.27.4
 
 Два режима:
 - KZ — обычный казахстанский VPN через sing-box/VLESS Reality.

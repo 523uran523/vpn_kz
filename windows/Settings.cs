@@ -116,6 +116,22 @@ namespace KzVpn
             }
             catch { }
             try { if (String.IsNullOrWhiteSpace(value.TurnClient)) value.TurnClient = VkRuntime.DefaultHelper; } catch { }
+            // The old VPS-Control tree was deleted. A path that no longer exists cannot
+            // be used: PathRules.Validate rejects it and the owner could not even save
+            // the dialog. Replace a dead optional path with the bundled component, but
+            // only when the replacement really exists — never point at a missing file.
+            try
+            {
+                if (!String.IsNullOrWhiteSpace(value.TurnClient) && !PathRules.Found(value.TurnClient) && PathRules.Found(VkRuntime.DefaultHelper))
+                    value.TurnClient = VkRuntime.DefaultHelper;
+            }
+            catch { }
+            try
+            {
+                if (!String.IsNullOrWhiteSpace(value.VkConfig) && !PathRules.Found(value.VkConfig))
+                    value.VkConfig = PathRules.Found(VkRuntime.DefaultProfile) ? VkRuntime.DefaultProfile : "";
+            }
+            catch { }
             // The full VK profile is written on the first VK start. Until then the
             // setting stays empty and the runtime substitutes the private default;
             // naming a file that does not exist yet would fail path validation.
