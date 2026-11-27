@@ -1,10 +1,19 @@
+param(
+    [Parameter(Mandatory = $true)][string]$SingBoxSource,
+    [string]$Version = '2026.11.27.1'
+)
 $ErrorActionPreference = 'Stop'
+if ($Version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d{1,9}$') { throw 'Invalid release version.' }
+$engine = Get-Item -LiteralPath ([IO.Path]::GetFullPath($SingBoxSource)) -Force
+if ($engine.PSIsContainer -or ($engine.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'sing-box input must be a regular file.' }
+$trustedEngineHash = 'B838DE45BD0B2E6DDBED1977E4745622F7DFFAB3B293807FF4C6B1B640FED909'
+if ((Get-FileHash -LiteralPath $engine.FullName -Algorithm SHA256).Hash -ne $trustedEngineHash) { throw 'sing-box input is not the trusted engine.' }
 $appRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$releaseRoot = Join-Path $PSScriptRoot 'releases\2026.10.25.1'
+$releaseRoot = Join-Path $PSScriptRoot ('releases\' + $Version)
 if (Test-Path -LiteralPath $releaseRoot) { throw 'Release already exists. Preserve it; use a new release version.' }
 New-Item -ItemType Directory -Path $releaseRoot | Out-Null
 & (Join-Path $PSScriptRoot 'Build.ps1') -OutputFile (Join-Path $releaseRoot 'KZ-VPN.exe')
-foreach ($subdir in @('transport\Diagnostic','transport\bin')) { New-Item -ItemType Directory -Path (Join-Path $releaseRoot $subdir) | Out-Null }
+foreach ($subdir in @('transport\Diagnostic','transport\bin','sing-box')) { New-Item -ItemType Directory -Path (Join-Path $releaseRoot $subdir) | Out-Null }
 $runtime = @(
  'transport\Diagnostic\Common.ps1',
  'transport\Diagnostic\Start-Diagnostic.ps1',
@@ -27,15 +36,18 @@ foreach ($relative in $runtime) {
 }
 Copy-Item -LiteralPath (Join-Path $appRoot 'transport\upstream\LICENSE') -Destination (Join-Path $releaseRoot 'transport\LICENSE')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.txt') -Destination (Join-Path $releaseRoot 'README.txt')
-$files = @('KZ-VPN.exe','README.txt','transport\LICENSE') + $runtime
+$engineTarget = Join-Path $releaseRoot 'sing-box\sing-box.exe'
+Copy-Item -LiteralPath $engine.FullName -Destination $engineTarget
+if ((Get-FileHash -LiteralPath $engineTarget -Algorithm SHA256).Hash -ne $trustedEngineHash) { throw 'Packaged sing-box does not match the trusted engine.' }
+$files = @('KZ-VPN.exe','README.txt','transport\LICENSE','sing-box\sing-box.exe') + $runtime
 $hashes = [ordered]@{}
 foreach ($relative in $files) { $hashes[$relative] = (Get-FileHash -LiteralPath (Join-Path $releaseRoot $relative) -Algorithm SHA256).Hash }
 $manifest = [ordered]@{
-    version='2026.10.25.1'
+    version=$Version
     built_utc=[DateTime]::UtcNow.ToString('o')
     scope='Local personal release. Standard VPN plus experimental full-PC VK mode and separate diagnostics.'
-    verification_boundary='Reference Windows build: KZ and VK labels now match their modes. Offline checks only; no live VPN switch or network test was performed while Claude was running.'
-    private_profiles='Remain in existing private AppData / Codex package LocalCache and VPS folders; not copied into this release. The generated full profile reuses existing client keys.'
+    verification_boundary='Registration key path: the raw server answer is journaled before validation, profiles are prepared offline and applied only while the VPN and Claude are idle. Offline checks only; no live registration, VPN switch or network test was performed.'
+    private_profiles='Prepared profiles are written into the existing protected private folder; the release copies no profile and no device key. The full VK profile is generated on the first VK start from live adapter and DNS data.'
     network_policy='No new global VK kill switch. VK failure cleans owned components/proxy; ordinary non-VPN traffic may resume. Persistent Claude.exe-only WFP blocks with dynamic verified ordinary-interface permits. Old global rules are removed only by explicit disconnect after ownership validation.'
     browser_compatibility='VK enables an owned WinINET HTTP/HTTPS loopback proxy after numeric SOCKS and domain HTTP CONNECT egress probes. Previous options are journaled before mutation, restored before owned engine shutdown, and recoverable on explicit disconnect after a crash. Engine set_system_proxy remains false. Other applications proxy settings are not overwritten on conflicting recovery.'
     helper_source='../../Transport/upstream (matching modified GPL-3.0 source retained locally)'

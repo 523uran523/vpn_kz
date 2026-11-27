@@ -22,7 +22,7 @@ $options += "$PSScriptRoot\FilePathSafety.cs"
 $options += "$PSScriptRoot\VkBrowserProxy.cs"
 $options += "$PSScriptRoot\VkPerformance.cs"
 $options += @("$PSScriptRoot\ClaudeNetworkGuard.cs", "$PSScriptRoot\ClaudeProtection.cs")
-$options += @("$PSScriptRoot\DeviceIdentity.cs", "$PSScriptRoot\EnrollClient.cs", "$PSScriptRoot\LogStore.cs")
+$options += @("$PSScriptRoot\DeviceIdentity.cs", "$PSScriptRoot\EnrollClient.cs", "$PSScriptRoot\EnrollmentSetup.cs", "$PSScriptRoot\LogStore.cs")
 $options += @("$PSScriptRoot\NetworkBench.cs", "$PSScriptRoot\BenchWindow.cs", "$PSScriptRoot\ConnectionWindow.cs")
 $options += "$PSScriptRoot\SettingsWindow.cs"
 & "$frameworkRoot\csc.exe" @options

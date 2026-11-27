@@ -5,7 +5,7 @@ using System.IO;
 using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Threading;
 
 namespace KzVpn
@@ -123,8 +123,7 @@ namespace KzVpn
             if (verifiedPid != snapshot.Pid || verifiedStart != snapshot.StartTicks)
             {
                 if (!Helper.TrustedEngine(value.Engine)) return 0;
-                using (var file = File.OpenRead(value.StandardConfig)) using (var sha = SHA256.Create())
-                    if (BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "") != "0819916F64F4B1537C9974E788FF34BB9F46C2ED10C7FCED7D093A8C10BF3378") return 0;
+                if (!value.TrustsStandardConfig()) return 0;
                 verifiedPid = snapshot.Pid; verifiedStart = snapshot.StartTicks;
             }
             var adapter = Probe.ActiveTun();

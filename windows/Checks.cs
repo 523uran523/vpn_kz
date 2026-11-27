@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Web.Script.Serialization;
 
 namespace KzVpn
 {
@@ -18,10 +20,127 @@ namespace KzVpn
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
             { var child = VisualTreeHelper.GetChild(parent, i); if (child is T) yield return (T)child; foreach (var item in Children<T>(child)) yield return item; }
         }
+        // A scratch folder with exactly the ACL rules the application demands for
+        // private profiles. No real KzVpnControl data is read or written here.
+        private static string SecureFolder(string path)
+        {
+            Directory.CreateDirectory(path);
+            var owner = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+            var security = new System.Security.AccessControl.DirectorySecurity();
+            security.SetOwner(owner);
+            security.SetAccessRuleProtection(true, false);
+            foreach (string sid in new[] { owner.Value, "S-1-5-18", "S-1-5-32-544" })
+                security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                    new System.Security.Principal.SecurityIdentifier(sid),
+                    System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                    System.Security.AccessControl.PropagationFlags.None,
+                    System.Security.AccessControl.AccessControlType.Allow));
+            Directory.SetAccessControl(path, security);
+            return path;
+        }
+        private static string FindTrustedEngine(string windowsRoot)
+        {
+            string packaged = Path.Combine(windowsRoot, "sing-box", "sing-box.exe");
+            if (Helper.TrustedEngine(packaged)) return packaged;
+            string releases = Path.Combine(windowsRoot, "releases");
+            if (Directory.Exists(releases))
+                foreach (string path in Directory.GetFiles(releases, "sing-box.exe", SearchOption.AllDirectories))
+                    if (Helper.TrustedEngine(path)) return path;
+            return null;
+        }
+        private static Dictionary<string, object> ParseJson(string value)
+        {
+            return new JavaScriptSerializer { MaxJsonLength = 65536 }.Deserialize<Dictionary<string, object>>(value);
+        }
+        private static string KzProfileJson()
+        {
+            var tun = new Dictionary<string, object> {
+                { "type", "tun" }, { "tag", "tun-in" },
+                { "address", new object[] { "172.19.0.1/30", "fdfe:dcba:9876::1/126" } },
+                { "mtu", 1400 }, { "dns_mode", "hijack" },
+                { "dns_address", new object[] { "172.19.0.2", "fdfe:dcba:9876::2" } } };
+            var tls = new Dictionary<string, object> {
+                { "enabled", true }, { "server_name", "kzvk.example.test" },
+                { "utls", new Dictionary<string, object> { { "enabled", true }, { "fingerprint", "chrome" } } },
+                { "reality", new Dictionary<string, object> { { "enabled", true }, { "public_key", new string('A', 43) }, { "short_id", "0123abcd" } } } };
+            var proxy = new Dictionary<string, object> {
+                { "type", "vless" }, { "tag", "proxy" }, { "server", "212.19.134.251" }, { "server_port", 443 },
+                { "uuid", "11111111-2222-3333-4444-555555555555" }, { "flow", "xtls-rprx-vision" }, { "tls", tls } };
+            var root = new Dictionary<string, object> {
+                { "log", new Dictionary<string, object> { { "level", "warn" } } },
+                { "dns", new Dictionary<string, object> { { "servers", new object[0] } } },
+                { "inbounds", new object[] { tun } },
+                { "outbounds", new object[] { proxy, new Dictionary<string, object> { { "type", "direct" }, { "tag", "direct" } } } },
+                { "route", new Dictionary<string, object> {
+                    { "rules", new object[] { new Dictionary<string, object> { { "protocol", "dns" }, { "outbound", "direct" } } } },
+                    { "final", "proxy" } } } };
+            return new JavaScriptSerializer().Serialize(root);
+        }
+        private static string VkProfileJson(string address)
+        {
+            var peer = new byte[32];
+            for (int i = 0; i < peer.Length; i++) peer[i] = (byte)(i + 1);
+            var vk = new Dictionary<string, object> {
+                { "version", 1 }, { "server", "212.19.134.251:56001" },
+                { "vk_call_url", "https://vk.ru/call/join/abcdefghijkl" },
+                { "peer_public_key", Convert.ToBase64String(peer) },
+                { "address", address }, { "dns", new object[] { "1.1.1.1", "1.0.0.1" } }, { "mtu", 1280 } };
+            return new JavaScriptSerializer().Serialize(vk);
+        }
+        private static void RejectedWith(string name, string code, Action action)
+        {
+            string actual = null;
+            try { action(); } catch (EnrollmentSetup.Failure error) { actual = error.Code; }
+            Expect(actual == code, name);
+        }
+        private static bool EffectivelyVisible(DependencyObject node)
+        {
+            for (DependencyObject current = node; current != null; current = VisualTreeHelper.GetParent(current))
+            {
+                var element = current as UIElement;
+                if (element != null && element.Visibility != Visibility.Visible) return false;
+            }
+            return true;
+        }
+        private static double Luminance(Brush brush)
+        {
+            var solid = brush as SolidColorBrush;
+            if (solid == null) throw new Exception("a solid brush is required for contrast checks");
+            var color = solid.Color;
+            Func<byte, double> channel = value =>
+            {
+                double scaled = value / 255.0;
+                return scaled <= 0.03928 ? scaled / 12.92 : Math.Pow((scaled + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B);
+        }
+        private static double Contrast(Brush foreground, Brush background)
+        {
+            double first = Luminance(foreground), second = Luminance(background);
+            return (Math.Max(first, second) + 0.05) / (Math.Min(first, second) + 0.05);
+        }
         [STAThread] private static int Main(string[] args)
         {
             try
             {
+                // All scratch data goes to %TEMP%: the checks must never write into the
+                // owner's KzVpnControl folder or leave test profiles beside the previews.
+                string scratchRoot = Path.Combine(Path.GetTempPath(), "KzVpnControl-checks-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(scratchRoot);
+                string identityFolder = Path.Combine(scratchRoot, "identity");
+                Directory.CreateDirectory(identityFolder);
+                DeviceIdentity.TestFolderOverride = identityFolder;
+                // Registration staging writes private profiles; keep it in a scratch
+                // folder with the same ACL rules, never in the owner's KzVpnControl.
+                string scratch = SecureFolder(Path.Combine(Path.GetTempPath(), "KzVpnControl-checks-" + Guid.NewGuid().ToString("N")));
+                EnrollmentSetup.TestRootOverride = scratch;
+                VkRuntime.TestProfileOverride = Path.Combine(scratch, "sing-box-vk-full-v1.json");
+                File.WriteAllText(VkRuntime.TestProfileOverride, "{}");
+                string helper = Path.GetFullPath(Path.Combine(args[0], "..", "..", "transport", "bin", "kz-vk-full-transport.exe"));
+                if (File.Exists(helper)) VkRuntime.TestHelperOverride = helper;
+                string engine = FindTrustedEngine(Path.GetFullPath(Path.Combine(args[0], "..")));
+                if (engine != null) Settings.TestEngineOverride = engine;
                 // ── VkPerformance ──────────────────────────────────────────────
                 Expect(VkPerformance.Parse("200|1048576|0.3|2.0|524288", 0).Complete, "complete speed sample");
                 Expect(!VkPerformance.Parse("200|100|0.3|25.0|4", 28).Complete, "partial timeout is not speed success");
@@ -82,8 +201,10 @@ namespace KzVpn
 
                 // ── Settings persistence ───────────────────────────────────────
                 Settings defaults = Settings.Defaults(); Expect(Path.IsPathRooted(defaults.Engine), "absolute default engine"); Expect(Path.IsPathRooted(Settings.StorePath), "absolute settings storage");
-                Expect(Helper.TrustedEngine(defaults.Engine), "working engine matches embedded hash"); Expect(!Helper.TrustedEngine(typeof(Checks).Assembly.Location), "changed executable rejected");
-                string folder = Path.Combine(Path.GetFullPath(args[0]), "checks-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+                if (engine != null) Expect(Helper.TrustedEngine(defaults.Engine), "working engine matches embedded hash");
+                else Console.WriteLine("SKIP working engine hash: no trusted sing-box exists in this checkout; Candidate refusal is checked instead.");
+                Expect(!Helper.TrustedEngine(typeof(Checks).Assembly.Location), "changed executable rejected");
+                string folder = Path.Combine(scratchRoot, "settings-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
                 string file = Path.Combine(folder, "settings.xml"); var sample = defaults.Copy(); sample.Save(file); var loaded = Settings.Read(file); Expect(loaded.Engine == sample.Engine && loaded.StandardConfig == sample.StandardConfig, "settings round trip");
                 sample.VkConfig = "C:\\private\\vk.json"; sample.Save(file); loaded = Settings.Read(file); Expect(loaded.VkConfig == sample.VkConfig, "atomic settings replacement");
                 sample.VkConnections = 4; sample.VkUdp = true; sample.Save(file); loaded = Settings.Read(file);
@@ -102,6 +223,99 @@ namespace KzVpn
                 sample.ClaudeWatch = true; sample.Save(file); loaded = Settings.Read(file);
                 Expect(loaded.ClaudeWatch, "explicit ClaudeWatch true persists");
 
+                // ── EnrollmentSetup (synthetic server answer) ──────────────────
+                // These fixtures reproduce the documented answer shape; they are not a
+                // live registration and no request, tunnel or route is created.
+                string kz = KzProfileJson(), vk = VkProfileJson("10.77.77.4/32");
+                string ordinaryJson = EnrollmentSetup.BuildOrdinary(kz);
+                var ordinary = ParseJson(ordinaryJson);
+                var windowsTun = (Dictionary<string, object>)((System.Collections.IList)ordinary["inbounds"])[0];
+                Expect(Convert.ToBoolean(windowsTun["auto_route"]) && Convert.ToBoolean(windowsTun["strict_route"]), "enrolled ordinary profile enables Windows routing");
+                Expect(Convert.ToString(windowsTun["interface_name"]) == EnrollmentSetup.OrdinaryInterface, "enrolled ordinary profile names the interface");
+                Expect(!windowsTun.ContainsKey("dns_mode"), "runtime-only dns_mode is removed for Windows");
+                Expect(EnrollmentSetup.BuildOrdinary(kz) == ordinaryJson, "ordinary profile transformation is deterministic");
+                RejectedWith("changed server is rejected", "invalid_kz_profile", delegate { EnrollmentSetup.BuildOrdinary(kz.Replace("\"212.19.134.251\"", "\"212.19.134.250\"")); });
+                RejectedWith("extra top-level key is rejected", "invalid_answer", delegate { EnrollmentSetup.BuildOrdinary(kz.Replace("\"route\":", "\"extra\":1,\"route\":")); });
+                RejectedWith("truncated JSON is rejected", "invalid_answer", delegate { EnrollmentSetup.BuildOrdinary(kz.Substring(0, kz.Length / 2)); });
+
+                string transportJson = EnrollmentSetup.BuildTransport(vk);
+                var transport = ParseJson(transportJson);
+                Expect(Convert.ToInt32(transport["version"]) == 1, "transport version 1");
+                Expect((string)transport["listen"] == "127.0.0.1:19090" && (string)transport["client"] == "127.0.0.1:19091", "transport loopback pair");
+                Expect((string)transport["server"] == "212.19.134.251:56001", "transport relay address");
+                Expect(Convert.ToInt32(transport["num_conns"]) == 1 && (string)transport["credential_mode"] == "anonymous-link" && (bool)transport["allow_anonymous_link"], "transport anonymous link mode");
+                Expect(!transportJson.Contains(DeviceIdentity.PrivateKeyBase64), "transport configuration contains no device private key");
+
+                string diagnosticJson = EnrollmentSetup.BuildDiagnostic(vk);
+                VkFullProfile.Build(diagnosticJson, Path.Combine(scratch, "kz-vk-full-transport.exe"), "Ethernet", "192.168.1.1");
+                Expect(true, "diagnostic profile is accepted by the reviewed full-profile builder");
+
+                Expect(EnrollmentSetup.IssuedAddress("10.77.77.2/32") && EnrollmentSetup.IssuedAddress("10.77.77.5/32"), "issued addresses inside the reviewed range");
+                Expect(!EnrollmentSetup.IssuedAddress("10.77.77.1/32") && !EnrollmentSetup.IssuedAddress("10.77.77.6/32") && !EnrollmentSetup.IssuedAddress("10.77.77.4/31"), "addresses outside the reviewed range are rejected");
+                RejectedWith("mismatched answer address is rejected", "invalid_answer", delegate { EnrollmentSetup.Build(kz, vk, "10.77.77.5/32"); });
+                RejectedWith("unknown VK address is rejected", "invalid_vk_profile", delegate { EnrollmentSetup.Build(kz, VkProfileJson("10.77.77.6/32"), ""); });
+
+                EnrollmentSetup.ClearPending();
+                Expect(!PathRules.Found(EnrollmentSetup.PendingPath), "no stale journal before the test");
+                EnrollmentSetup.Journal(kz, vk, "10.77.77.4/32");
+                Expect(PathRules.Found(EnrollmentSetup.PendingPath), "journal is written before staging");
+                string journal = File.ReadAllText(EnrollmentSetup.PendingPath);
+                Expect(!journal.Contains(DeviceIdentity.PrivateKeyBase64), "journal never stores the device private key");
+                Expect(!journal.Contains("KZVK-"), "journal never stores a registration key");
+                var pending = ParseJson(journal);
+                Expect((string)pending["kz_profile"] == kz && (string)pending["vk_profile"] == vk, "journal keeps the raw server answer");
+                EnrollmentSetup.Pending recovered = EnrollmentSetup.ReadPending();
+                Expect(recovered != null && recovered.Address == "10.77.77.4/32", "pending answer is re-staged without the server");
+                Expect(PathRules.Found(EnrollmentSetup.OrdinaryPath) && PathRules.Found(EnrollmentSetup.DiagnosticPath) && PathRules.Found(EnrollmentSetup.TransportPath), "recovery writes all three files");
+                EnrollmentSetup.ClearPending();
+                Expect(!PathRules.Found(EnrollmentSetup.PendingPath), "applied journal is cleared");
+
+                // The single-use key must never be lost to a rejected answer: the raw
+                // text is journaled before any validation, so it stays inspectable.
+                EnrollmentSetup.Journal("{\"unexpected\":1}", vk, "");
+                string rawJournal = File.ReadAllText(EnrollmentSetup.PendingPath);
+                Expect(rawJournal.Contains("\"unexpected\\\":1"), "a rejected answer is still journaled verbatim");
+                Expect(EnrollmentSetup.ReadPending() == null, "an unusable journal is not applied");
+                EnrollmentSetup.ClearPending();
+                Expect(!PathRules.Found(EnrollmentSetup.PendingPath), "rejected journal can be discarded");
+
+                EnrollmentSetup.Prepared prepared = EnrollmentSetup.Prepare(kz, vk, "10.77.77.4/32");
+                Expect(prepared.Address == "10.77.77.4/32" && prepared.Fingerprint.Length == 64, "prepare reports the issued address and a SHA-256 fingerprint");
+                Expect(Path.GetFileName(prepared.OrdinaryPath) == EnrollmentSetup.OrdinaryName && Path.GetFileName(prepared.TransportPath) == EnrollmentSetup.TransportName, "prepared files use the documented names");
+                if (engine != null)
+                {
+                    Settings candidate = EnrollmentSetup.Candidate(defaults, prepared);
+                    Expect(candidate.StandardConfig == prepared.OrdinaryPath, "candidate adopts the enrolled ordinary profile");
+                    Expect(candidate.StandardConfigHash == Settings.HashFile(prepared.OrdinaryPath), "candidate records the enrolled profile hash");
+                    Expect(candidate.TurnClient == VkRuntime.DefaultHelper && candidate.VkConfig == VkRuntime.DefaultProfile, "candidate adopts the bundled helper and private VK profile");
+                    Expect(candidate.VkConnections == 4 && !candidate.VkUdp, "candidate keeps the TCP4 transport");
+                    Expect(defaults.StandardConfig != prepared.OrdinaryPath, "candidate does not mutate the current settings");
+                    Expect(PathRules.Validate(candidate) == null, "candidate passes the settings validator");
+                    Settings trusted = candidate.Copy();
+                    Expect(trusted.TrustsStandardConfig(), "recorded profile hash is trusted");
+                    File.AppendAllText(prepared.OrdinaryPath, " ");
+                    Expect(!trusted.TrustsStandardConfig(), "a modified ordinary profile is rejected");
+                    EnrollmentSetup.Stage(kz, vk, "10.77.77.4/32");
+                    Expect(trusted.TrustsStandardConfig(), "re-staged ordinary profile is trusted again");
+                }
+                else
+                {
+                    bool refused = false;
+                    try { EnrollmentSetup.Candidate(defaults, prepared); }
+                    catch (EnrollmentSetup.Failure error) { refused = error.Code == "engine_missing"; }
+                    Expect(refused, "without a trusted engine the candidate is refused, not half-applied");
+                }
+
+                // Candidate leaves VkConfig empty when the full VK profile has not been
+                // created yet (first start), so the settings validator does not complain
+                // about a missing file. The runtime falls back to the same default path.
+                string noProfile = Path.Combine(scratch, "no-such-profile.json");
+                VkRuntime.TestProfileOverride = noProfile;
+                var candidateEmpty = EnrollmentSetup.Candidate(defaults.Copy(), prepared);
+                Expect(candidateEmpty.VkConfig == "", "candidate keeps VkConfig empty when full profile missing");
+                VkRuntime.TestProfileOverride = Path.Combine(scratch, "sing-box-vk-full-v1.json");
+                File.WriteAllText(VkRuntime.TestProfileOverride, "{}");
+
                 // ── EnrollClient ───────────────────────────────────────────────
                 Expect(EnrollClient.ValidKey("KZVK-2345-6789-ABCD"), "valid 19-char key");
                 Expect(!EnrollClient.ValidKey("KZVK-2345-6789-ABCDE"), "20-char key rejected");
@@ -118,10 +332,23 @@ namespace KzVpn
                 Expect(!EnrollClient.ValidCallUrl("https://vk.ru/call/join/ab"), "id too short rejected");
                 Expect(EnrollClient.NormalizeCallUrl("https://vk.ru/call/join/abc123456789") == "https://vk.ru/call/join/abc123456789", "normalize vk.ru");
                 Expect(EnrollClient.NormalizeCallUrl("https://vk.com/call/join/abc123456789") == "https://vk.ru/call/join/abc123456789", "normalize vk.com → vk.ru");
+                Expect(EnrollClient.ValidCallUrl(EnrollClient.NormalizeCallUrl("abc123456789")), "bare call id is accepted and normalized");
+                Expect(EnrollClient.ValidCallUrl(EnrollClient.NormalizeCallUrl("Mygtm_QO0qVCatJQlXMqgMbldJYKz_Fnt8a8")), "long call id accepted");
+                Expect(!EnrollClient.ValidCallUrl(EnrollClient.NormalizeCallUrl("abc")), "too short bare id rejected");
                 Expect(EnrollClient.Message("unknown_key") == "Ключ не найден. Проверьте ввод.", "message unknown_key");
                 Expect(EnrollClient.Message("network_error") == "Нет связи с сервером регистрации.", "message network_error");
                 Expect(EnrollClient.Message("invalid_request") == "Проверьте ключ и ссылку на звонок.", "message invalid_request");
+                Expect(EnrollClient.Message("answer_lost").Contains("Сервер принял ключ"), "message answer_lost");
+                Expect(EnrollClient.Message("key_already_used").Contains("Получите новый"), "message key_already_used");
                 Expect(EnrollClient.Message("unexpected_kz_inbound") == "Конфигурация сервера неожиданно изменилась.", "message unexpected_kz_inbound");
+                Expect(EnrollClient.Message("invalid_kz_profile").Contains("Профили не изменены"), "message invalid_kz_profile");
+                Expect(EnrollClient.Message("invalid_vk_profile").Contains("Профили не изменены"), "message invalid_vk_profile");
+                Expect(EnrollClient.Message("prepare_failed").Contains("Прежняя настройка не изменена"), "message prepare_failed");
+                Expect(EnrollClient.Message("journal_failed").Contains("Ключ уже использован"), "message journal_failed");
+                Expect(EnrollClient.Message("private_folder").Contains("Ключ использован"), "message private_folder");
+                Expect(EnrollClient.Message("engine_running").Contains("Остановите VPN"), "message engine_running");
+                Expect(EnrollClient.Message("engine_missing").Contains("sing-box"), "message engine_missing");
+                Expect(EnrollClient.Message("helper_missing").Contains("VK-транспорт"), "message helper_missing");
                 Expect(!String.IsNullOrWhiteSpace(EnrollClient.Base), "base url not empty");
                 Expect(!String.IsNullOrWhiteSpace(EnrollClient.Host), "host not empty");
                 Expect(EnrollClient.ProfileFolder.Contains("KzVpnControl"), "profile folder under KzVpnControl");
@@ -251,6 +478,23 @@ namespace KzVpn
                 Ui.WritePng(conn.Surface, Path.Combine(args[0], "kz-vpn-connection.png"), 480, 800);
                 var connFields = Children<TextBox>(conn.Surface).ToList();
                 Expect(connFields.Count == 6, "connection window has key, call URL and four path fields");
+                // Registration text must be readable in the shipped theme: a field the
+                // owner cannot see is a broken registration, not a cosmetic defect.
+                var keyField = connFields[0]; var callField = connFields[1];
+                foreach (var field in new[] { keyField, callField })
+                {
+                    Expect(field.Height >= 42, "registration field is at least 42 px high");
+                    Expect(field.FontSize >= 13, "registration field font is readable");
+                    Expect(field.Padding.Top == 0 && field.Padding.Bottom == 0, "registration field has no vertical padding");
+                    Expect(field.VerticalContentAlignment == VerticalAlignment.Center, "registration field is vertically centred");
+                    Expect(field.CaretBrush != null, "registration field caret is visible");
+                    Expect(Contrast(field.Foreground, field.Background) >= 7, "registration field contrast is at least 7:1");
+                    Expect(EffectivelyVisible(field), "registration field is visible without opening manual paths");
+                }
+                Expect(!EffectivelyVisible(connFields[2]), "manual paths stay collapsed until requested");
+                var line = new TextBlock { Text = "KZVK-ABCD-EFGH-JKLM", FontSize = keyField.FontSize, FontFamily = keyField.FontFamily };
+                line.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Expect(line.DesiredSize.Height + keyField.Padding.Top + keyField.Padding.Bottom + 2 < keyField.Height, "registration line fits inside the field");
                 Expect(AutomationProperties.GetName(connFields[0]) == "Ключ регистрации", "key field automation name");
                 Expect(AutomationProperties.GetName(connFields[1]) == "Ссылка на звонок VK", "call URL field automation name");
                 Expect(AutomationProperties.GetName(connFields[2]) == "Клиент sing-box.exe", "first path field automation name");
@@ -261,6 +505,11 @@ namespace KzVpn
                 Expect(connButtons.Any(b => (b.Content as string) == "Зарегистрировать"), "register button present");
                 Expect(connButtons.Any(b => (b.Content as string) == "Получить ключ на сайте"), "get key on site button present");
                 Expect(connButtons.Any(b => (b.Content as string) == "Сохранить пути"), "save paths button present");
+                Expect(connButtons.Any(b => (b.Content as string) == "Дополнительные пути (вручную)"), "manual path section is reachable");
+                Expect(connButtons.Where(b => (b.Content as string) == "Вставить").All(b => !b.IsEnabled), "preview paste buttons are inert");
+                conn.Surface.Measure(new Size(480, 856)); conn.Surface.Arrange(new Rect(0, 0, 480, 856)); conn.Surface.UpdateLayout();
+                var connScroll = Children<ScrollViewer>(conn.Surface).First(s => s.Content is StackPanel);
+                Expect(connScroll.ScrollableHeight <= 0, "registration form fits without scrolling");
                 // Both registration entries carry a visible paste control: an elevated window
                 // does not reliably receive Ctrl+V, and a bare TextBox has no context menu.
                 Expect(connButtons.Count(b => (b.Content as string) == "Вставить") == 2, "key and call URL each have a paste button");
@@ -277,6 +526,9 @@ namespace KzVpn
                 Expect(!EnrollClient.ValidKey("KZVK-1111-2222-3333"), "forbidden alphabet is rejected, not silently trimmed");
                 Expect(ConnectionWindow.FormatKey("KZVK") == "KZVK" && ConnectionWindow.FormatKey("KZ") == "KZ", "FormatKey keeps a half-typed prefix");
                 Expect(ConnectionWindow.FormatKey("kzvkabcdefghjklm") == "KZVK-ABCD-EFGH-JKLM", "FormatKey normalizes an unformatted paste");
+                Expect(ConnectionWindow.FormatKey("kzvk 2345 6789 abcd") == "KZVK-2345-6789-ABCD", "FormatKey accepts spaces");
+                Expect(!EnrollClient.ValidKey(ConnectionWindow.FormatKey("KZVK-2345-6789-ABCDX")), "FormatKey preserves extra input for rejection");
+                Expect(!EnrollClient.ValidKey(ConnectionWindow.FormatKey("KZVK-2345-6789-ABC!D")), "FormatKey preserves invalid input for rejection");
 
                 // ── VkTestWindow ───────────────────────────────────────────────
                 var vkWindow = new VkTestWindow(defaults, true);
@@ -317,9 +569,9 @@ namespace KzVpn
                 edits["Профиль VK"].Text = "C:\\edited\\vk.json";
                 var edited = conn.CandidatePaths();
                 Expect(edited.Engine == edits["Клиент sing-box.exe"].Text && edited.StandardConfig == edits["Профиль обычного VPN"].Text && edited.WireGuard == defaults.WireGuard && edited.TurnClient == edits["Клиент TURN"].Text && edited.VkConfig == edits["Профиль VK"].Text, "four edited paths flow to settings; legacy WireGuard path retained");
-                string editedFolder = Path.Combine(Path.GetFullPath(args[0]), "edited-checks-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(editedFolder);
+                string editedFolder = Path.Combine(scratchRoot, "edited-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(editedFolder);
                 string editedFile = Path.Combine(editedFolder, "settings.xml"); edited.Save(editedFile); var editedReloaded = Settings.Read(editedFile);
-                Expect(editedReloaded.Engine == edited.Engine && editedReloaded.StandardConfig == edited.StandardConfig && editedReloaded.WireGuard == edited.WireGuard && editedReloaded.TurnClient == edited.TurnClient && editedReloaded.VkConfig == edited.VkConfig, "all five edited paths persist in isolated settings round trip");
+                Expect(editedReloaded.Engine == edited.Engine && editedReloaded.StandardConfig == edited.StandardConfig && editedReloaded.WireGuard == edited.WireGuard && editedReloaded.TurnClient == edited.TurnClient && editedReloaded.VkConfig == edited.VkConfig, "edited paths round trip without changing the selected engine");
                 File.Delete(editedFile); Directory.Delete(editedFolder);
 
                 // ── Symmetric settings layout / main window height ─────────────
@@ -336,6 +588,9 @@ namespace KzVpn
 
                 // ── Resize / render ────────────────────────────────────────────
                 var small = new MainWindow(defaults, true, null); Ui.WritePng(small.Surface, Path.Combine(args[0], "kz-vpn-small.png"), 380, 560);
+                // Scratch profiles are test data, not owner data: remove them on success.
+                try { Directory.Delete(scratchRoot, true); } catch { }
+                try { Directory.Delete(scratch, true); } catch { }
                 Console.WriteLine("Read-only UI and synthetic checks: " + count + " passed. No tunnel/Claude operations invoked."); return 0;
             }
             catch (Exception e) { Console.WriteLine("FAIL " + e.GetType().Name + ": " + e.Message); return 1; }

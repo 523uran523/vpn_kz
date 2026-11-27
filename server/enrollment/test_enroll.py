@@ -152,6 +152,23 @@ class EnrollmentTest(unittest.TestCase):
         self.assertFalse(second['kz_changed'])
         self.assertFalse(second['vk_changed'])
 
+    def test_retry_after_lost_answer_reissues_same_profiles(self):
+        key = self.device_key()
+        code = self.issue()
+        first = svc.activate(code, 'https://vk.ru/call/join/AbCdEf123456', key, 'a')
+        # Same key + same device → reissued profiles without touching state.
+        again = svc.activate(code, 'https://vk.ru/call/join/AbCdEf123456', key, 'a')
+        self.assertTrue(again['recovered'])
+        self.assertEqual(first['address'], again['address'])
+        self.assertEqual(first['kz_uuid'], again['kz_uuid'])
+        self.assertEqual(first['kz_profile'], again['kz_profile'])
+        self.assertEqual(first['vk_profile'], again['vk_profile'])
+        self.assertFalse(again['kz_changed'])
+        self.assertFalse(again['vk_changed'])
+        # A different device must never receive someone else's profiles.
+        with self.assertRaises(PermissionError):
+            svc.activate(code, 'https://vk.ru/call/join/AbCdEf123456', self.device_key(), 'b')
+
     def test_profiles_match_client_schema(self):
         result = svc.activate(self.issue(), 'https://vk.ru/call/join/AbCdEf123456', self.device_key(), 'a')
         kz = result['kz_profile']

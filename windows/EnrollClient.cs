@@ -16,7 +16,10 @@ namespace KzVpn
         internal const string Site = Base + "/";
         internal const string Host = "kzvk.212-19-134-251.sslip.io";
         private const string Join = "https://vk.ru/call/join/";
-        private const int ConnectTimeout = 12000, ReadTimeout = 45000, AnswerLimit = 1048576;
+        // Activating a key restarts server units, so the answer can take tens of
+        // seconds. The old 12 s request timeout aborted the call after the server
+        // had already spent the key, and the client reported it as "no connection".
+        private const int ConnectTimeout = 60000, ReadTimeout = 90000, AnswerLimit = 1048576;
 
         internal sealed class Failure : Exception
         {
@@ -45,6 +48,14 @@ namespace KzVpn
                     { "device_public_key", deviceKey }, { "device_name", String.IsNullOrWhiteSpace(deviceName) ? "windows" : deviceName } });
             }
             catch { throw new Failure("invalid_request"); }
+            return Activate(key, link, deviceKey, deviceName, body);
+        }
+        // The server may restart units after activating a key, so the first
+        // request can succeed while the answer is lost (connection reset).
+        // We retry once; a "key already used" on the second attempt means the
+        // key was spent and the answer was lost — this is reported separately.
+        private static Enrolled ActivateOnce(string key, string callUrl, string deviceKey, string deviceName, string body)
+        {
             string answer = Post("/api/activate", body, ReadTimeout);
             Dictionary<string, object> parsed;
             try { parsed = new JavaScriptSerializer { MaxJsonLength = AnswerLimit, RecursionLimit = 8 }.Deserialize<Dictionary<string, object>>(answer); }
@@ -60,6 +71,27 @@ namespace KzVpn
                 VkProfile = serializer.Serialize(vk),
                 Address = parsed.ContainsKey("address") && parsed["address"] is string ? (string)parsed["address"] : ""
             };
+        }
+        private static Enrolled Activate(string key, string callUrl, string deviceKey, string deviceName, string body)
+        {
+            try { return ActivateOnce(key, callUrl, deviceKey, deviceName, body); }
+            catch (Failure error)
+            {
+                if (error.Code == "network_error")
+                {
+                    // The server may have already spent the key; retry once.
+                    try { return ActivateOnce(key, callUrl, deviceKey, deviceName, body); }
+                    catch (Failure second)
+                    {
+                        // First request went through (key spent), second says key is
+                        // already used — the original answer was lost in the wire.
+                        if (second.Code == "key_already_used")
+                            throw new Failure("answer_lost");
+                        throw;
+                    }
+                }
+                throw;
+            }
         }
         private static string Post(string path, string body, int readTimeout)
         {
@@ -134,7 +166,18 @@ namespace KzVpn
             string text = (value ?? "").Trim();
             foreach (string host in JoinHosts)
                 if (text.StartsWith(host, StringComparison.OrdinalIgnoreCase)) return Join + text.Substring(host.Length);
+            // VK copies only the call identifier in some places. An identifier on
+            // its own is completed to the canonical link instead of being rejected,
+            // because that is exactly what the owner sees in the app.
+            if (text.IndexOf("://", StringComparison.Ordinal) < 0 && text.IndexOf('/') < 0 && BareCallId(text)) return Join + text;
             return text;
+        }
+        private static bool BareCallId(string value)
+        {
+            if (value.Length < 10 || value.Length > 256) return false;
+            foreach (char symbol in value)
+                if (!(symbol >= 'A' && symbol <= 'Z' || symbol >= 'a' && symbol <= 'z' || symbol >= '0' && symbol <= '9' || symbol == '_' || symbol == '-')) return false;
+            return true;
         }
         internal static bool ValidCallUrl(string value)
         {
@@ -164,6 +207,7 @@ namespace KzVpn
             {
                 case "unknown_key": return "Ключ не найден. Проверьте ввод.";
                 case "key_already_used": return "Этот ключ уже использован. Получите новый на сайте.";
+                case "answer_lost": return "Сервер принял ключ, но ответ не дошёл. Устройство зарегистрировано: получите новый ключ на сайте и повторите — адрес и настройки сохранятся.";
                 case "key_expired": return "Срок действия ключа истёк. Получите новый на сайте.";
                 case "invalid_call_url": return "Ссылка на звонок VK выглядит неверно.";
                 case "invalid_device_key": return "Ключ устройства не принят. Перезапустите приложение.";
@@ -175,6 +219,14 @@ namespace KzVpn
                 case "vk_backend_restart_failed": case "vk_backend_not_active": case "vk_peers_lost": return "Не удалось обновить VK-сервер.";
                 case "unexpected_kz_inbound": case "unexpected_kz_users": case "unexpected_vk_endpoint": case "unexpected_vk_peers": return "Конфигурация сервера неожиданно изменилась.";
                 case "invalid_answer": return "Сервер вернул неполный ответ.";
+                case "invalid_kz_profile": return "Сервер вернул неожиданный обычный профиль. Профили не изменены.";
+                case "invalid_vk_profile": return "Сервер вернул неожиданный VK-профиль. Профили не изменены.";
+                case "prepare_failed": return "Не удалось подготовить профили. Прежняя настройка не изменена.";
+                case "journal_failed": return "Сервер ответил, но защищённый журнал недоступен. Ключ уже использован: нужен новый ключ.";
+                case "private_folder": return "Защищённая папка профилей недоступна или принадлежит другой учётной записи. Ключ использован: нужен новый ключ.";
+                case "engine_running": return "Обнаружен работающий sing-box. Остановите VPN и повторите.";
+                case "engine_missing": return "Проверенный sing-box не найден рядом с приложением.";
+                case "helper_missing": return "VK-транспорт не найден рядом с приложением.";
                 case "device_key_file": return "Файл ключа устройства повреждён. Удалите device.key в папке KzVpnControl и повторите.";
                 case "device_key_local": return "Не удалось создать ключ устройства на этом компьютере.";
                 case "profile_save_failed": return "Не удалось сохранить профили локально. Проверьте права к папке KzVpnControl.";

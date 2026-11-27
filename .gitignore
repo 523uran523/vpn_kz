@@ -39,6 +39,12 @@ windows/Checks.exe
 windows/.build/
 # Temporary folders Checks.exe writes next to the design previews.
 windows/design/checks-*/
+# Third-party sing-box (81 MB) is fetched from its official release, not stored in
+# git. Every release manifest pins its SHA-256, so the packaged copy is verifiable.
+windows/releases/*/sing-box/sing-box.exe
+
+# Shell redirect artifact on Windows (`> nul` instead of `> /dev/null`).
+nul
 
 # --- Nested VCS ---
 # upstream is a partial clone of anton48/vk-turn-proxy-ios with local changes;

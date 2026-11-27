@@ -1,0 +1,24 @@
+{
+    "version":  "2026.11.27.3",
+    "built_utc":  "2026-11-27T15:43:40.0870938Z",
+    "scope":  "Local personal release. Standard VPN plus experimental full-PC VK mode and separate diagnostics.",
+    "verification_boundary":  "Registration key path: the raw server answer is journaled before validation, profiles are prepared offline and applied only while the VPN and Claude are idle. Offline checks only; no live registration, VPN switch or network test was performed.",
+    "private_profiles":  "Prepared profiles are written into the existing protected private folder; the release copies no profile and no device key. The full VK profile is generated on the first VK start from live adapter and DNS data.",
+    "network_policy":  "No new global VK kill switch. VK failure cleans owned components/proxy; ordinary non-VPN traffic may resume. Persistent Claude.exe-only WFP blocks with dynamic verified ordinary-interface permits. Old global rules are removed only by explicit disconnect after ownership validation.",
+    "browser_compatibility":  "VK enables an owned WinINET HTTP/HTTPS loopback proxy after numeric SOCKS and domain HTTP CONNECT egress probes. Previous options are journaled before mutation, restored before owned engine shutdown, and recoverable on explicit disconnect after a crash. Engine set_system_proxy remains false. Other applications proxy settings are not overwritten on conflicting recovery.",
+    "helper_source":  "../../Transport/upstream (matching modified GPL-3.0 source retained locally)",
+    "files_sha256":  {
+                         "KZ-VPN.exe":  "9955B8FE56ABB3C18CE71CE2B75466CFCE83DB91BED44BFACDA67986AB91EB65",
+                         "README.txt":  "82287170EDDEB26DE3F5DD6A42305895CC9FA904244EEECC964E38E751D49512",
+                         "transport\\LICENSE":  "230184F60BAE2FEAF244F10A8BAC053C8FF33A183BCC365B4D8B876D2B7F4809",
+                         "sing-box\\sing-box.exe":  "B838DE45BD0B2E6DDBED1977E4745622F7DFFAB3B293807FF4C6B1B640FED909",
+                         "transport\\Diagnostic\\Common.ps1":  "887F6F562599DD9A6EA6FAED5996D11735168939A798DCFEA9F8D309CFB05F24",
+                         "transport\\Diagnostic\\Start-Diagnostic.ps1":  "2CC60B1EFA1DE7A9DEAB24B4984A856996D193718306EC239B96745090D07EC9",
+                         "transport\\Diagnostic\\ProcessHost.cs":  "0F175357FC0C068518B787DC3D0F87A9DAA80EF60346AC4E6FB7C4AB3AC7F735",
+                         "transport\\Diagnostic\\private-location.json":  "D3A09A65922A553E262764DBB8B09334A566AE9B3BBFDC90E9AEE28FB8E0697C",
+                         "transport\\bin\\kz-vk-transport.exe":  "58B420D4206E10246C1075145B0FFE024351BA06E4089ADA11CE760F8D839457",
+                         "transport\\bin\\build-manifest.json":  "3B7DA160885A41612AD880F38D428F681ADA188F79B24EF2B969B367E1E07F61",
+                         "transport\\bin\\kz-vk-full-transport.exe":  "7F39B515075209575F35F802280DE0BF8A1FCF4E7C48FA89467763AB42983524",
+                         "transport\\bin\\full-build-manifest.json":  "EE7CBA2E0902ABBA7EE80694BEF46F4F6CB4669B084198BD06C58268717CAF97"
+                     }
+}

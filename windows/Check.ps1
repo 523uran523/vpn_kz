@@ -8,7 +8,7 @@ $references = @(
  'C:\Windows\Microsoft.NET\assembly\GAC_MSIL\System.Numerics\v4.0_4.0.0.0__b77a5c561934e089\System.Numerics.dll',
  'System.Management.dll', 'System.Xml.Linq.dll', 'System.Web.Extensions.dll'
 )
-$options = @('/nologo', '/target:exe', '/platform:x64', '/main:KzVpn.Checks', "/out:$PSScriptRoot\Checks.exe", "/resource:$PSScriptRoot\design\kz-app-icon.ico,KzIcon.ico", "/resource:$PSScriptRoot\Theme.xaml,KzTheme.xaml")
+$options = @('/nologo', '/target:exe', '/platform:x64', '/define:KZVPN_CHECKS', '/main:KzVpn.Checks', "/out:$PSScriptRoot\Checks.exe", "/resource:$PSScriptRoot\design\kz-app-icon.ico,KzIcon.ico", "/resource:$PSScriptRoot\Theme.xaml,KzTheme.xaml")
 $options += $references | ForEach-Object { '/r:' + $_ }
 $options += @("$PSScriptRoot\Settings.cs", "$PSScriptRoot\Core.cs", "$PSScriptRoot\Ui.cs", "$PSScriptRoot\Main.cs", "$PSScriptRoot\ModeSwitch.cs", "$PSScriptRoot\Checks.cs", "$PSScriptRoot\VkDiagnosticRunner.cs", "$PSScriptRoot\VkTestWindow.cs", "$PSScriptRoot\ReleaseInfo.cs", "$appRoot\transport\Diagnostic\ProcessHost.cs")
 $options += @("$PSScriptRoot\VkRuntime.cs", "$PSScriptRoot\VkFullProfile.cs", "$PSScriptRoot\NetworkGuard.cs", "$PSScriptRoot\VkNetworkChecks.cs")
@@ -16,7 +16,7 @@ $options += "$PSScriptRoot\FilePathSafety.cs"
 $options += "$PSScriptRoot\VkPerformance.cs"
 $options += @("$PSScriptRoot\VkBrowserProxy.cs", "$PSScriptRoot\VkBrowserProxyChecks.cs")
 $options += @("$PSScriptRoot\ClaudeNetworkGuard.cs", "$PSScriptRoot\ClaudeProtection.cs")
-$options += @("$PSScriptRoot\DeviceIdentity.cs", "$PSScriptRoot\EnrollClient.cs", "$PSScriptRoot\LogStore.cs")
+$options += @("$PSScriptRoot\DeviceIdentity.cs", "$PSScriptRoot\EnrollClient.cs", "$PSScriptRoot\EnrollmentSetup.cs", "$PSScriptRoot\LogStore.cs")
 $options += @("$PSScriptRoot\NetworkBench.cs", "$PSScriptRoot\BenchWindow.cs", "$PSScriptRoot\ConnectionWindow.cs")
 $options += "$PSScriptRoot\SettingsWindow.cs"
 & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' @options

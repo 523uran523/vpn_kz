@@ -110,8 +110,14 @@ namespace KzVpn
         private void OpenBench(object sender, RoutedEventArgs e)
         {
             if (preview) { Notice.Show(this, "Режим просмотра", "Живые сетевые проверки в просмотре не запускаются.", false); return; }
+            var state = Probe.Read(original.Engine);
+            if (VkRuntime.Engaged || VkRuntime.Busy || state.State != Tunnel.Off)
+            {
+                Notice.Show(this, "Сначала отключите VPN", "Проверка измеряет только прямой канал до сервера. Она доступна, когда обычный VPN выключен, а VK не запускается и не восстанавливается. Приложение ничего не отключает автоматически.", false);
+                return;
+            }
             if (!Notice.Show(this, "Запустить проверку сети?",
-                "Будут выполнены запросы к серверу: DNS, TCP 443, TLS 443, UDP 56001, шесть пингов, скачивание 1 МБ и отправка 256 КБ. Туннель, firewall и DNS не меняются. При включённом VPN цифры описывают канал до сервера, а не трафик внутри туннеля.", true)) return;
+                "Будут выполнены запросы к серверу: DNS, TCP 443, TLS 443, UDP 56001, шесть пингов, скачивание 1 МБ и отправка 256 КБ. Туннель, firewall и DNS не меняются.", true)) return;
             var dialog = new BenchWindow(original, false) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
             dialog.ShowDialog();
         }

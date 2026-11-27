@@ -35,85 +35,17 @@
 
 Правки делать через apply_patch. Не перезаписывать имеющиеся релизы и архивы. Не добавлять этот личный комплект в публичный Git: в нём есть locator, локальная development-подпись, исторические конфигурации и журналы.
 
-## Скилл dual-chat-dev (два чат-воркера)
+## Оркестратор и делегирование
 
-Скилл подключён к проекту junction-ом: `<project>\.claude\skills\dual-chat-dev` →
-`C:\Users\523ur\Documents\MyProjects\claude_skills\dual-chat-dev`. Это папка
-навыка, а не репозиторий: KIT, ключи, токены, `.env` и содержимое
-`.secrets`/`.ssh` не коммитить и не копировать в проект. Если junction
-пропал, создать заново:
+Для экономии лимитов использовать навык `orchestrator`:
+`C:\Users\523ur\Documents\MyProjects\Skills\orchestrator\SKILL.md`.
+Перед применением прочитать его актуальные инструкции. Для ограниченных задач
+привлекать Koda и бесплатные модели OpenCode, при возможности распараллеливая
+независимые задания. Одновременно один файл изменяет только один исполнитель;
+Codex проверяет фактический diff и результаты разрешённых проверок.
 
-```powershell
-cmd /c mklink /J "C:\Users\523ur\Documents\MyProjects\VPN\.claude\skills\dual-chat-dev" "C:\Users\523ur\Documents\MyProjects\claude_skills\dual-chat-dev"
-```
-
-Ниже `KIT` = `C:\Users\523ur\Documents\MyProjects\claude_skills\dual-chat-dev`.
-Все команды запускаются из корня проекта как
-`node "C:\Users\523ur\Documents\MyProjects\claude_skills\dual-chat-dev\scripts\chat-dev.cjs" <command>`.
-
-### Обязательный порядок правок
-
-Все изменения файлов — только через dual-chat-dev, по цепочке
-`contract -> make-prompt -> send/run -> apply -> gate`:
-
-1. Зафиксировать контракт (`templates\CONTRACT.md` → `contract.json`) и проверить:
-   `chat-dev contract --project <repo> --contract <repo>\contract.json --json`.
-2. Собрать промпты отдельным скриптом `KIT\scripts\make-prompt.cjs`:
-   `--worker claude ...` и `--worker gpt --role advisor ...`.
-3. Выполнить: `run` (оба воркера) или `send` (один воркер).
-4. Применить только ответ Claude: `apply --response <run>\claude.response.md --json`.
-5. Проверить: `git diff`, штатные lint/test/typecheck, `chat-dev gate`.
-
-Перед правкой обязательны:
-
-```powershell
-node KIT\scripts\chat-dev.cjs ensure --json
-node KIT\scripts\chat-dev.cjs status --json
-node KIT\scripts\chat-dev.cjs preflight --project <repo> --contract <repo>\contract.json --claude-owned <path> --claude-owned <path> --json
-```
-
-`--claude-owned`/`--gpt-owned` повторяются по одному пути; если у GPT нет
-своих файлов, флаг `--gpt-owned` не передавать вовсе (пустая строка даёт
-`BAD_ARGS`).
-
-После правок обязательны: `chat-dev gate --tier0 --json`, а при наличии UI —
-`--tier1` и `--tier2` с assert-проверками состояния. Для tier2 в `gate.json`
-нужен раздел `tier2` с `url` и `assertions`, иначе gate вернёт
-`tier2.url is required`.
-
-### Роли и владение файлами
-
-- Claude — единственный писатель файлов. ChatGPT — только советчик
-  (`--role advisor`) и read-only ревью. Его правки не применяются никогда:
-  `--apply` для GPT запрещён и завершается `GPT_DEVELOPMENT_DISABLED`.
-- Один файл — один писатель, владение не пересекается; проверять
-  `preflight --claude-owned ... --gpt-owned ...`.
-- Не отправлять в чаты `.env`, ключи, токены, cookies, SSH-файлы, `private_location`,
-  профили и содержимое `.secrets`.
-
-### Сокращение контекста и быстрый путь
-
-- Длинные файлы: `--context-lines N`, `--context-mode diff` (с
-  `--context-base`/`--context-unified`), `--max-chars`.
-- Совет GPT вставляется в промпт Claude через `--advisor-notes <file>`.
-- В `make-prompt.cjs` `--task` принимает путь к файлу задачи, для текста
-  есть `--task-text`; `--file` и `--owned` указываются относительно проекта.
-- Быстрый путь одной командой:
-
-```powershell
-node KIT\scripts\chat-dev.cjs cycle --project <repo> --task <task.md> --file <src> --owned <paths> --contract <repo>\contract.json --json
-```
-
-### Когда применять скилл
-
-Применять для задач от 3 файлов, UI-контрактов, core-логики, интеграций,
-кодировки и рискованных правок. Мелкие однострочные правки в одном файле
-делать локально — overhead цикла 1.5–4 мин обычно больше ручной правки.
-
-Применимые правила уже продублированы в `KIT\SKILL.md` — читать его перед
-работой. Детали команд: `KIT\docs\commands.md`, коды ошибок и что делать:
-`KIT\docs\error-codes.md`.
-
-Границы проекта при этом сохраняются: dual-chat-dev не отменяет запрет
-останавливать/переключать VPN, изменения серверных служб, firewall, DNS,
-proxy и маршрутизации, а также запрет трогать телефонный VPN и чужие работы.
+Не передавать исполнителям и внешним сервисам `.env`, ключи, токены, cookies,
+SSH-файлы, `private_location`, приватные профили и содержимое `.secrets`.
+Учитывать, что режим аудита не является файловой песочницей: ограничивать
+доступный контекст и проверять действия исполнителей. Все обязательные границы
+владельца и запреты на изменения VPN и инфраструктуры сохраняются.

@@ -110,11 +110,21 @@ namespace KzVpn
         private static readonly object gate = new object();
         private static string publicKey;
         private static byte[] entropy = { 0x4B, 0x5A, 0x56, 0x50, 0x4E, 0x44, 0x45, 0x56, 0x49, 0x43, 0x45 };
+#if KZVPN_CHECKS
+        private static string testFolderOverride;
+        internal static string TestFolderOverride
+        {
+            set { lock (gate) { testFolderOverride = PathRules.Normalize(value); publicKey = null; } }
+        }
+#endif
 
         internal static string Folder
         {
             get
             {
+#if KZVPN_CHECKS
+                if (testFolderOverride != null) return testFolderOverride;
+#endif
                 string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (String.IsNullOrWhiteSpace(local)) local = Path.GetDirectoryName(Settings.StorePath);
                 return Path.Combine(PathRules.Normalize(local), "KzVpnControl");
@@ -134,6 +144,14 @@ namespace KzVpn
                     return publicKey;
                 }
             }
+        }
+
+        // The WireGuard private key of this device. It is handed only to the profile
+        // builder, which writes it into the protected folder; it is never logged,
+        // reported or sent anywhere.
+        internal static string PrivateKeyBase64
+        {
+            get { lock (gate) { return Convert.ToBase64String(Load()); } }
         }
 
         private static byte[] Load()

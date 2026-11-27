@@ -22,7 +22,6 @@ namespace KzVpn
     internal static class VkRuntime
     {
         internal const string FullHelperHash = "7F39B515075209575F35F802280DE0BF8A1FCF4E7C48FA89467763AB42983524";
-        private const string OrdinaryProfileHash = "0819916F64F4B1537C9974E788FF34BB9F46C2ED10C7FCED7D093A8C10BF3378";
         private static readonly object gate = new object();
         private static VkPhase phase;
         private static string message = "";
@@ -199,7 +198,7 @@ namespace KzVpn
             if (switching)
             {
                 RequireClaudeOff();
-                int stopped = Helper.Run(new[] { "--helper-stop", Helper.Encode(settings.Engine), Helper.Encode(settings.StandardConfig), ordinary.Pid.ToString(), ordinary.StartTicks.ToString() });
+                int stopped = Helper.Run(new[] { "--helper-stop", Helper.Encode(settings.Engine), Helper.Encode(settings.StandardConfig), ordinary.Pid.ToString(), ordinary.StartTicks.ToString(), settings.ClaudeWatch ? "watch" : "nowatch" });
                 if (stopped != 0) throw new InvalidOperationException(Helper.Error(stopped));
                 var until = DateTime.UtcNow.AddSeconds(10);
                 while (DateTime.UtcNow < until && ProcessAlive(ordinary.Pid, ordinary.StartTicks)) Thread.Sleep(100);
@@ -384,7 +383,7 @@ namespace KzVpn
             if (ProcessAlive(startedOrdinary.Pid, startedOrdinary.StartTicks))
             {
                 RequireClaudeOff();
-                int result = Helper.Run(new[] { "--helper-stop", Helper.Encode(startedOrdinarySettings.Engine), Helper.Encode(startedOrdinarySettings.StandardConfig), startedOrdinary.Pid.ToString(), startedOrdinary.StartTicks.ToString() });
+                int result = Helper.Run(new[] { "--helper-stop", Helper.Encode(startedOrdinarySettings.Engine), Helper.Encode(startedOrdinarySettings.StandardConfig), startedOrdinary.Pid.ToString(), startedOrdinary.StartTicks.ToString(), startedOrdinarySettings.ClaudeWatch ? "watch" : "nowatch" });
                 if (result != 0) throw new InvalidOperationException(Helper.Error(result));
                 var until = DateTime.UtcNow.AddSeconds(10);
                 while (DateTime.UtcNow < until && ProcessAlive(startedOrdinary.Pid, startedOrdinary.StartTicks)) Thread.Sleep(100);
@@ -462,15 +461,67 @@ namespace KzVpn
             if (!whole && !(lower && upper)) throw new InvalidOperationException("Обычный VPN не подтвердил маршрутизацию IPv6. Сетевая защита сохранена.");
         }
         private sealed class Prepared { internal string Helper, Profile, Transport; }
+#if KZVPN_CHECKS
+        internal static string TestHelperOverride, TestProfileOverride;
+#endif
         internal static string PrivateRoot()
         {
             string locator = Path.Combine(VkDiagnosticRunner.FindRoot(), "Transport", "Diagnostic", "private-location.json");
-            var data = Json(ReadBounded(locator, 4096));
-            if (data.Count != 3 || Convert.ToInt32(data["version"]) != 1 || Text(data, "owner_sid") != WindowsIdentity.GetCurrent().User.Value) throw new InvalidOperationException("Профиль принадлежит другой учётной записи.");
-            string root = PathRules.Normalize(Text(data, "private_root")); RequirePrivate(root); return root;
+            if (File.Exists(locator))
+            {
+                var data = Json(ReadBounded(locator, 4096));
+                if (data.Count != 3 || Convert.ToInt32(data["version"]) != 1 || Text(data, "owner_sid") != WindowsIdentity.GetCurrent().User.Value) throw new InvalidOperationException("Профиль принадлежит другой учётной записи.");
+                string root = PathRules.Normalize(Text(data, "private_root")); RequirePrivate(root); return root;
+            }
+            return FallbackRoot();
         }
-        internal static string DefaultHelper { get { return Path.Combine(VkDiagnosticRunner.FindRoot(), "Transport", "bin", "kz-vk-full-transport.exe"); } }
-        internal static string DefaultProfile { get { return Path.Combine(PrivateRoot(), "sing-box-vk-full-v1.json"); } }
+        private static string fallbackRoot;
+        // A computer without the diagnostic locator — for example a device that only
+        // used the registration key — keeps its private material in the application's
+        // own protected folder. An existing locator always wins, so an established
+        // installation is never relocated and its private ACLs stay untouched.
+        private static string FallbackRoot()
+        {
+            lock (gate)
+            {
+                if (fallbackRoot != null) { RequirePrivate(fallbackRoot); return fallbackRoot; }
+                string root = Path.Combine(DeviceIdentity.Folder, "VK");
+                Directory.CreateDirectory(root);
+                for (string part = root; !String.IsNullOrEmpty(part); part = Path.GetDirectoryName(part))
+                    if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Приватный путь содержит ссылку.");
+                var identity = WindowsIdentity.GetCurrent().User;
+                var acl = Directory.GetAccessControl(root);
+                acl.SetOwner(identity);
+                acl.SetAccessRuleProtection(true, false);
+                foreach (string sid in new[] { identity.Value, "S-1-5-18", "S-1-5-32-544" })
+                    acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.FullControl,
+                        InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                Directory.SetAccessControl(root, acl);
+                RequirePrivate(root);
+                fallbackRoot = root;
+                return root;
+            }
+        }
+        internal static string DefaultHelper
+        {
+            get
+            {
+#if KZVPN_CHECKS
+                if (!String.IsNullOrWhiteSpace(TestHelperOverride)) return PathRules.Normalize(TestHelperOverride);
+#endif
+                return Path.Combine(VkDiagnosticRunner.FindRoot(), "Transport", "bin", "kz-vk-full-transport.exe");
+            }
+        }
+        internal static string DefaultProfile
+        {
+            get
+            {
+#if KZVPN_CHECKS
+                if (!String.IsNullOrWhiteSpace(TestProfileOverride)) return PathRules.Normalize(TestProfileOverride);
+#endif
+                return Path.Combine(PrivateRoot(), "sing-box-vk-full-v1.json");
+            }
+        }
         internal static string PrepareOffline(Settings settings)
         {
             try { VkNetworkChecks.AssertNoSubnetCollision(); Prepare(settings.Copy(), PhysicalLink.Read(), false); return "PASS: Full VK profile, subnet preflight and both executables checked offline. No TUN, WFP, DNS, route or network operation was started."; }
@@ -484,7 +535,7 @@ namespace KzVpn
             foreach (string path in new[] { settings.Engine, helper }) { RequireRegular(path); locks.Add(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)); }
             if (!Helper.TrustedEngine(settings.Engine) || Hash(helper) != VkVariants.ExpectedHash(settings)) throw new InvalidOperationException("Выберите проверенные компоненты полной версии VK; прежний диагностический TURN-клиент не подходит.");
             RequireRegular(settings.StandardConfig); locks.Add(new FileStream(settings.StandardConfig, FileMode.Open, FileAccess.Read, FileShare.Read));
-            if (Hash(settings.StandardConfig) != OrdinaryProfileHash) throw new InvalidOperationException("Обычный профиль отличается от проверенного. Он не изменён; переключение заблокировано.");
+            if (!settings.TrustsStandardConfig()) throw new InvalidOperationException("Обычный профиль отличается от проверенного. Он не изменён; переключение заблокировано.");
             RequirePrivate(diagnostic); RequirePrivate(transport);
             foreach (string path in new[] { diagnostic, transport }) locks.Add(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
             string baseline = ReadBounded(diagnostic, 65536);
@@ -533,7 +584,7 @@ namespace KzVpn
         {
             FilePathSafety.RequireRegular(path);
         }
-        private static void RequirePrivate(string path)
+        internal static void RequirePrivate(string path)
         {
             bool directory = Directory.Exists(path);
             if (!directory) RequireRegular(path);

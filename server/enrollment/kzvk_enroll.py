@@ -534,6 +534,20 @@ def activate(code, call_url, device_key, device_name):
         if not record:
             raise PermissionError('unknown_key')
         if record.get('used'):
+            # A lost answer must not cost a key. The same key presented by the
+            # same device means the client never received the profiles (the
+            # connection dropped while the units restarted): return them again
+            # without allocating, restarting or changing anything. Any other
+            # device presenting a spent key is still rejected.
+            known = state['devices'].get(device_id)
+            if known and record.get('device') == device_id and known.get('kz_uuid'):
+                log('reissued profiles for device ' + device_id[:8])
+                return {
+                    'ok': True, 'address': known['address'], 'kz_uuid': known['kz_uuid'],
+                    'kz_profile': kz_profile(known['kz_uuid']),
+                    'vk_profile': vk_profile(call_url, known['address']),
+                    'kz_changed': False, 'vk_changed': False, 'recovered': True,
+                }
             raise PermissionError('key_already_used')
         if record.get('expires', 0) < now:
             raise PermissionError('key_expired')

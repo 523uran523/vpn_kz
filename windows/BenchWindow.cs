@@ -66,9 +66,24 @@ namespace KzVpn
             Guard();
         }
 
+        private bool DirectChannelAvailable()
+        {
+            if (preview || VkRuntime.Engaged || VkRuntime.Busy) return false;
+            return Probe.Read(settings.Engine).State == Tunnel.Off;
+        }
+
         private void Guard()
         {
+            bool direct = DirectChannelAvailable();
+            repeat.IsEnabled = !running && direct;
             tests.IsEnabled = !preview && VkTestWindow.CanOpenTests(VkRuntime.Phase, VkRuntime.Busy);
+        }
+
+        private void DirectChannelBlocked()
+        {
+            stage.Text = "Проверка не запущена";
+            error.Text = "Сначала отключите обычный VPN и завершите операции VK. Проверка не меняет соединение автоматически.";
+            error.Visibility = Visibility.Visible;
         }
 
         private void OpenTests(object sender, RoutedEventArgs e)
@@ -136,6 +151,7 @@ namespace KzVpn
         private void Start()
         {
             if (running) return;
+            if (!DirectChannelAvailable()) { DirectChannelBlocked(); Guard(); return; }
             running = true; repeat.IsEnabled = false; log.IsEnabled = false;
             error.Visibility = Visibility.Collapsed; stage.Text = "Подготовка…";
             LogStore.Event("bench: start");

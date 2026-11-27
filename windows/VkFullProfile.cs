@@ -81,6 +81,14 @@ namespace KzVpn
             );
         }
 
+        /// <summary>Build the exact reviewed mixed-only diagnostic profile for a
+        /// freshly enrolled device: the caller supplies the locally generated
+        /// private key, the server peer key and the address issued by the server.</summary>
+        internal static string BuildDiagnostic(string privateKey, string publicKey, string clientAddress)
+        {
+            return Serializer().Serialize(Diagnostic(Key(privateKey), Key(publicKey), ClientAddress(clientAddress)));
+        }
+
         private static Dictionary<string, object> Endpoint(string privateKey, string publicKey, string tag, string clientAddress)
         {
             // Userspace WireGuard sends encrypted packets only to the loopback
