@@ -137,7 +137,18 @@ namespace KzVpn
         }
         internal static string ClientAddress(string value)
         {
-            switch (value) { case "10.77.77.2/32": case "10.77.77.3/32": case "10.77.77.4/32": case "10.77.77.5/32": return value; }
+            // The server pool is 10.77.77.0/24 with the backend on .1 and clients
+            // allocated upwards, skipping taken addresses. Accept the whole host
+            // range so a real .8 or .12 answer is not rejected as foreign.
+            if (value != null && value.EndsWith("/32", StringComparison.Ordinal))
+            {
+                string[] parts = value.Substring(0, value.Length - 3).Split('.');
+                int last;
+                if (parts.Length == 4 && parts[0] == "10" && parts[1] == "77" && parts[2] == "77"
+                    && Int32.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out last)
+                    && last >= 2 && last <= 254)
+                    return value;
+            }
             throw new InvalidDataException("Unknown client address; obtain an individual profile from the server owner.");
         }
 

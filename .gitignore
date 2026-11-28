@@ -42,6 +42,10 @@ windows/design/checks-*/
 # Third-party sing-box (81 MB) is fetched from its official release, not stored in
 # git. Every release manifest pins its SHA-256, so the packaged copy is verifiable.
 windows/releases/*/sing-box/sing-box.exe
+# Never let a downloaded profile (UUID + WireGuard private key) enter the release
+# tree or git: profiles belong to the protected private folder only.
+windows/releases/*/sing-box/*.json
+windows/releases/*/sing-box/*/
 
 # Shell redirect artifact on Windows (`> nul` instead of `> /dev/null`).
 nul

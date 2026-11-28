@@ -274,10 +274,33 @@ namespace KzVpn
                 VkFullProfile.Build(diagnosticJson, Path.Combine(scratch, "kz-vk-full-transport.exe"), "Ethernet", "192.168.1.1");
                 Expect(true, "diagnostic profile is accepted by the reviewed full-profile builder");
 
+                // A re-registration can issue another address, so the generated full
+                // profile on disk no longer matches the new diagnostic baseline. The
+                // builder must report exactly InvalidDataException for that, which is
+                // what lets Prepare regenerate the file instead of failing VK forever.
+                string movedDiagnostic = EnrollmentSetup.BuildDiagnostic(VkProfileJson("10.77.77.8/32"));
+                string movedHelper = Path.Combine(scratch, "kz-vk-full-transport.exe");
+                string movedFull = VkFullProfile.Build(movedDiagnostic, movedHelper, "Ethernet", "192.168.1.1");
+                bool staleBaselineRejected = false;
+                try { VkFullProfile.Validate(movedFull, diagnosticJson, movedHelper, "Ethernet", "192.168.1.1"); }
+                catch (InvalidDataException) { staleBaselineRejected = true; }
+                Expect(staleBaselineRejected, "a full profile built for a new address is reported as InvalidDataException against the old baseline");
+                Expect(VkFullProfile.Build(movedDiagnostic, movedHelper, "Ethernet", "192.168.1.1") == movedFull, "the issued address flows into the generated full profile");
+
                 Expect(EnrollmentSetup.IssuedAddress("10.77.77.2/32") && EnrollmentSetup.IssuedAddress("10.77.77.5/32"), "issued addresses inside the reviewed range");
-                Expect(!EnrollmentSetup.IssuedAddress("10.77.77.1/32") && !EnrollmentSetup.IssuedAddress("10.77.77.6/32") && !EnrollmentSetup.IssuedAddress("10.77.77.4/31"), "addresses outside the reviewed range are rejected");
+                // The server pool runs up to .254 and skips taken addresses, so a real
+                // answer may be .8 or .12. Rejecting those broke live registration.
+                Expect(EnrollmentSetup.IssuedAddress("10.77.77.8/32") && EnrollmentSetup.IssuedAddress("10.77.77.254/32"), "addresses above the old four-address window are accepted");
+                Expect(!EnrollmentSetup.IssuedAddress("10.77.77.1/32") && !EnrollmentSetup.IssuedAddress("10.77.77.255/32") && !EnrollmentSetup.IssuedAddress("10.77.77.4/31"), "backend, broadcast and non-/32 addresses are rejected");
+                Expect(!EnrollmentSetup.IssuedAddress("10.77.78.4/32") && !EnrollmentSetup.IssuedAddress("192.168.1.4/32"), "foreign subnets are rejected");
+                // The VK profile builder must accept exactly what the enrollment accepts,
+                // otherwise a valid .8 answer fails later when the profile is assembled.
+                Expect(VkFullProfile.ClientAddress("10.77.77.8/32") == "10.77.77.8/32" && VkFullProfile.ClientAddress("10.77.77.254/32") == "10.77.77.254/32", "VK profile builder accepts the whole server pool");
+                bool foreignAddressRejected = false;
+                try { VkFullProfile.ClientAddress("10.77.77.1/32"); } catch (InvalidDataException) { foreignAddressRejected = true; }
+                Expect(foreignAddressRejected, "VK profile builder rejects the backend address");
                 RejectedWith("mismatched answer address is rejected", "invalid_answer", delegate { EnrollmentSetup.Build(kz, vk, "10.77.77.5/32"); });
-                RejectedWith("unknown VK address is rejected", "invalid_vk_profile", delegate { EnrollmentSetup.Build(kz, VkProfileJson("10.77.77.6/32"), ""); });
+                RejectedWith("unknown VK address is rejected", "invalid_vk_profile", delegate { EnrollmentSetup.Build(kz, VkProfileJson("10.77.77.1/32"), ""); });
 
                 EnrollmentSetup.ClearPending();
                 Expect(!PathRules.Found(EnrollmentSetup.PendingPath), "no stale journal before the test");

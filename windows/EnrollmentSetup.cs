@@ -200,9 +200,10 @@ namespace KzVpn
             return vk;
         }
 
-        // The service allocates 10.77.77.2 – 10.77.77.5, the same range the reviewed
-        // diagnostic template accepts. A wider answer is rejected instead of being
-        // prepared and then failing when the VK profile is built.
+        // The service allocates from 10.77.77.4 up to 10.77.77.254 and skips taken
+        // addresses, so a device can legitimately receive .8, .12 and so on. The
+        // client accepts the whole host range of the pool (the backend keeps .1)
+        // instead of a hard-coded four-address window that rejected real answers.
         internal static bool IssuedAddress(string value)
         {
             if (value == null || !value.EndsWith("/32", StringComparison.Ordinal)) return false;
@@ -210,7 +211,7 @@ namespace KzVpn
             if (parts.Length != 4 || parts[0] != "10" || parts[1] != "77" || parts[2] != "77") return false;
             int last;
             if (!Int32.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out last)) return false;
-            return last >= 2 && last <= 5;
+            return last >= 2 && last <= 254;
         }
         private static bool ValidUuid(string value)
         {
