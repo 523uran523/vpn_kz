@@ -17,10 +17,10 @@ import android.view.animation.DecelerateInterpolator;
 public final class ModeSwitchView extends View {
     public interface OnModeSelectedListener { void onModeSelected(String mode); }
 
-    private static final String[] MODES={"VK","KZ"};
-    private static final int[] TOP={0xFF4C8DFF,0xFF34D399};
-    private static final int[] BOTTOM={0xFF2563EB,0xFF0E9F6E};
-    private static final int[] GLOW={0xFF3B82F6,0xFF22C77E};
+    private static final String[] MODES={"KZ","VK"};
+    private static final int[] TOP={0xFF34D399,0xFF4C8DFF};
+    private static final int[] BOTTOM={0xFF0E9F6E,0xFF2563EB};
+    private static final int[] GLOW={0xFF22C77E,0xFF3B82F6};
     private static final int TRACK_TOP=0xFF0D182A,TRACK_BOTTOM=0xFF17263D,TRACK_STROKE=0xFF2A3D58;
     private static final int TEXT_IDLE=0xFF8FA6C4,TEXT_ACTIVE=0xFFFFFFFF;
     private static final int DOT_READY=0xFF4ADE80,DOT_LIVE=0xFF8CF7BE,DOT_MISSING=0xFF3D4F69;
@@ -36,7 +36,7 @@ public final class ModeSwitchView extends View {
     private int activeIndex=0;
     private float animPos=0f;
     private boolean connected=false;
-    private ValueAnimator positionAnimator;
+    private ValueAnimator positionAnimator,scaleAnimator;
     private OnModeSelectedListener listener;
 
     public ModeSwitchView(Context context){this(context,null);}
@@ -47,26 +47,26 @@ public final class ModeSwitchView extends View {
         strokePaint.setStyle(Paint.Style.STROKE);
         labelPaint.setTextAlign(Paint.Align.CENTER);
         labelPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
-        labelPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,15,getResources().getDisplayMetrics()));
-        labelPaint.setLetterSpacing(0.06f);
+        labelPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,13.5f,getResources().getDisplayMetrics()));
+        labelPaint.setLetterSpacing(0.05f);
         setContentDescription("Режим: "+MODES[activeIndex]);
     }
 
     public void setOnModeSelectedListener(OnModeSelectedListener value){listener=value;}
-    public void setAvailability(boolean vk,boolean kz){
-        if(available[0]==vk&&available[1]==kz)return;
-        available[0]=vk;available[1]=kz;invalidate();
+    public void setAvailability(boolean kz,boolean vk){
+        if(available[0]==kz&&available[1]==vk)return;
+        available[0]=kz;available[1]=vk;invalidate();
     }
     public void setConnected(boolean value){if(connected==value)return;connected=value;invalidate();}
     public void setMode(String mode,boolean animate){
-        int index="KZ".equalsIgnoreCase(mode)?1:0;
+        int index="VK".equalsIgnoreCase(mode)?1:0;
         if(index==activeIndex)return;
         activeIndex=index;
         setContentDescription("Режим: "+MODES[index]);
         if(!animate){animPos=index;invalidate();return;}
         if(positionAnimator!=null)positionAnimator.cancel();
         positionAnimator=ValueAnimator.ofFloat(animPos,index);
-        positionAnimator.setDuration(260);
+        positionAnimator.setDuration(220);
         positionAnimator.setInterpolator(new DecelerateInterpolator());
         positionAnimator.addUpdateListener(a->{animPos=(float)a.getAnimatedValue();invalidate();});
         positionAnimator.start();
@@ -119,8 +119,9 @@ public final class ModeSwitchView extends View {
     }
 
     private void animateScale(float target){
-        ValueAnimator v=ValueAnimator.ofFloat(getScaleX(),target);v.setDuration(120);
-        v.addUpdateListener(a->{float s=(float)a.getAnimatedValue();setScaleX(s);setScaleY(s);});v.start();
+        if(scaleAnimator!=null)scaleAnimator.cancel();
+        scaleAnimator=ValueAnimator.ofFloat(getScaleX(),target);scaleAnimator.setDuration(110);
+        scaleAnimator.addUpdateListener(a->{float s=(float)a.getAnimatedValue();setScaleX(s);setScaleY(s);});scaleAnimator.start();
     }
     @Override public boolean onTouchEvent(MotionEvent e){
         int action=e.getActionMasked();

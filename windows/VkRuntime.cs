@@ -37,12 +37,14 @@ namespace KzVpn
         private static long generation;
         private static bool guardInstalled;
         private static bool cleanupUncertain;
+        private static bool hasError;
         private static Snapshot startedOrdinary;
         private static Settings startedOrdinarySettings;
 
         internal static VkPhase Phase { get { lock (gate) return phase; } }
         internal static bool Busy { get { lock (gate) return busy; } }
         internal static bool Engaged { get { lock (gate) return phase != VkPhase.Off; } }
+        internal static bool HasError { get { lock (gate) return hasError || phase == VkPhase.FaultBlocked; } }
         internal static string Message { get { lock (gate) return message; } }
         internal static NetworkInterface TunnelInterface
         {
@@ -64,7 +66,7 @@ namespace KzVpn
                 catch { phase = VkPhase.FaultBlocked; message = "Не удалось проверить сетевую защиту. Ничего не отключено. Запустите ярлык от администратора."; }
             }
         }
-        private static void State(VkPhase value, string text) { lock (gate) { phase = value; message = text; } }
+        private static void State(VkPhase value, string text, bool error = false) { lock (gate) { phase = value; message = text; hasError = error || value == VkPhase.FaultBlocked; } }
         private static void RequireAdmin() { if (!Program.Admin) throw new InvalidOperationException("Откройте KZ VPN через ярлык от администратора."); }
         private static void RequireClaudeOff()
         {
@@ -75,7 +77,7 @@ namespace KzVpn
         {
             RequireAdmin();
             VkPhase previous;
-            lock (gate) { if (busy) throw new InvalidOperationException("Дождитесь текущей операции."); previous = phase; busy = true; phase = next; generation++; }
+            lock (gate) { if (busy) throw new InvalidOperationException("Дождитесь текущей операции."); previous = phase; busy = true; phase = next; hasError = false; generation++; }
             var worker = new Thread(delegate()
             {
                 Mutex operation = null; bool acquired = false;
@@ -95,11 +97,11 @@ namespace KzVpn
                             {
                                 StopOwned(); ReleaseLocks(); activeSettings = null;
                                 ClaudeProtection.ResumeOrdinaryCheck();
-                                State(guardInstalled ? VkPhase.FaultBlocked : VkPhase.Off, "VK не подключён. " + failure + " Общая блокировка этой версией не устанавливалась.");
+                                State(guardInstalled ? VkPhase.FaultBlocked : VkPhase.Off, "VK не подключён. " + failure + " Общая блокировка этой версией не устанавливалась.", true);
                             }
-                            catch { State(VkPhase.FaultBlocked, "VK не подключён. Не удалось подтвердить очистку компонентов или прокси. Нажмите отключение. " + failure); }
+                            catch { State(VkPhase.FaultBlocked, "VK не подключён. Не удалось подтвердить очистку компонентов или прокси. Нажмите отключение. " + failure, true); }
                         }
-                        else State(previous, failure);
+                        else State(previous, failure, true);
                     }
                 finally
                 {
@@ -434,7 +436,7 @@ namespace KzVpn
         {
             if (adapter == null) throw new InvalidOperationException("VPN-интерфейс отсутствует.");
             int index = adapter.GetIPProperties().GetIPv4Properties().Index; bool whole = false, lower = false, upper = false;
-            using (var search = new ManagementObjectSearcher("SELECT Destination,Mask,InterfaceIndex FROM Win32_IP4RouteTable"))
+            using (var search = new ManagementObjectSearcher("SELECT Destination,Mask,InterfaceIndex FROM Win32_IP4RouteTable WHERE InterfaceIndex = " + index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
                 foreach (ManagementObject route in search.Get()) using (route)
                 {
                     if (Convert.ToInt32(route["InterfaceIndex"]) != index) continue;
@@ -466,12 +468,16 @@ namespace KzVpn
 #endif
         internal static string PrivateRoot()
         {
-            string locator = Path.Combine(VkDiagnosticRunner.FindRoot(), "Transport", "Diagnostic", "private-location.json");
-            if (File.Exists(locator))
+            string diagRoot = VkDiagnosticRunner.TryFindRoot();
+            if (diagRoot != null)
             {
-                var data = Json(ReadBounded(locator, 4096));
-                if (data.Count != 3 || Convert.ToInt32(data["version"]) != 1 || Text(data, "owner_sid") != WindowsIdentity.GetCurrent().User.Value) throw new InvalidOperationException("Профиль принадлежит другой учётной записи.");
-                string root = PathRules.Normalize(Text(data, "private_root")); RequirePrivate(root); return root;
+                string locator = Path.Combine(diagRoot, "Transport", "Diagnostic", "private-location.json");
+                if (File.Exists(locator))
+                {
+                    var data = Json(ReadBounded(locator, 4096));
+                    if (data.Count != 3 || Convert.ToInt32(data["version"]) != 1 || Text(data, "owner_sid") != WindowsIdentity.GetCurrent().User.Value) throw new InvalidOperationException("Профиль принадлежит другой учётной записи.");
+                    string root = PathRules.Normalize(Text(data, "private_root")); RequirePrivate(root); return root;
+                }
             }
             return FallbackRoot();
         }
@@ -509,7 +515,28 @@ namespace KzVpn
 #if KZVPN_CHECKS
                 if (!String.IsNullOrWhiteSpace(TestHelperOverride)) return PathRules.Normalize(TestHelperOverride);
 #endif
-                return Path.Combine(VkDiagnosticRunner.FindRoot(), "Transport", "bin", "kz-vk-full-transport.exe");
+                string diagRoot = VkDiagnosticRunner.TryFindRoot();
+                if (diagRoot != null)
+                {
+                    string diagHelper = Path.Combine(diagRoot, "Transport", "bin", "kz-vk-full-transport.exe");
+                    if (File.Exists(diagHelper)) return diagHelper;
+                }
+                string pkg = Settings.PackageRoot;
+                foreach (string candidate in new[] {
+                    Path.Combine(pkg, "transport", "bin", "kz-vk-full-transport.exe"),
+                    Path.Combine(pkg, "Transport", "bin", "kz-vk-full-transport.exe"),
+                    Path.Combine(pkg, "kz-vk-full-transport.exe") })
+                {
+                    if (File.Exists(candidate)) return candidate;
+                }
+                for (var dir = new DirectoryInfo(pkg); dir != null; dir = dir.Parent)
+                {
+                    string repoHelper = Path.Combine(dir.FullName, "transport", "bin", "kz-vk-full-transport.exe");
+                    if (File.Exists(repoHelper)) return repoHelper;
+                    string repoV4 = Path.Combine(dir.FullName, "transport", "bin", "kz-vk-full-transport-v4.exe");
+                    if (File.Exists(repoV4)) return repoV4;
+                }
+                return Path.Combine(pkg, "transport", "bin", "kz-vk-full-transport.exe");
             }
         }
         internal static string DefaultProfile
@@ -618,6 +645,37 @@ namespace KzVpn
         private sealed class PhysicalLink
         {
             internal string Name, Dns;
+            private static string FirstIpv4Dns(NetworkInterface adapter)
+            {
+                try
+                {
+                    foreach (var address in adapter.GetIPProperties().DnsAddresses)
+                        if (address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address) && !address.Equals(IPAddress.Any))
+                            return address.ToString();
+                }
+                catch { }
+                return null;
+            }
+            private static bool HasIpv4Gateway(NetworkInterface adapter)
+            {
+                try
+                {
+                    foreach (var gw in adapter.GetIPProperties().GatewayAddresses)
+                        if (gw.Address != null && gw.Address.AddressFamily == AddressFamily.InterNetwork && !gw.Address.Equals(IPAddress.Any))
+                            return true;
+                }
+                catch { }
+                return false;
+            }
+            private static int AdapterRank(NetworkInterface adapter)
+            {
+                int rank = 0;
+                if (FirstIpv4Dns(adapter) != null) rank += 1000;
+                if (HasIpv4Gateway(adapter)) rank += 500;
+                if (adapter.NetworkInterfaceType == NetworkInterfaceType.Ethernet || adapter.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet) rank += 200;
+                else if (adapter.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) rank += 100;
+                return rank;
+            }
             internal static PhysicalLink Read()
             {
                 var candidates = new Dictionary<int, NetworkInterface>();
@@ -629,19 +687,21 @@ namespace KzVpn
                     if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.Description.IndexOf("sing-tun", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                     try { int index = n.GetIPProperties().GetIPv4Properties().Index; if (hardware.Contains(index)) candidates[index] = n; } catch { }
                 }
-                NetworkInterface selected = null; int metric = Int32.MaxValue; bool tied = false;
+                NetworkInterface selected = null; int bestMetric = Int32.MaxValue; int bestRank = Int32.MinValue; long bestSpeed = -1;
                 using (var search = new ManagementObjectSearcher("SELECT InterfaceIndex,Metric1 FROM Win32_IP4RouteTable WHERE Destination='0.0.0.0' AND Mask='0.0.0.0'"))
                     foreach (ManagementObject route in search.Get()) using (route)
                     {
                         int index = Convert.ToInt32(route["InterfaceIndex"]), score = Convert.ToInt32(route["Metric1"]);
                         if (!candidates.ContainsKey(index)) continue;
-                        if (score < metric) { metric = score; selected = candidates[index]; tied = false; }
-                        else if (score == metric && selected != candidates[index]) tied = true;
+                        var candidate = candidates[index];
+                        int rank = AdapterRank(candidate);
+                        long speed = candidate.Speed;
+                        bool better = selected == null || score < bestMetric ||
+                            (score == bestMetric && (rank > bestRank || (rank == bestRank && speed > bestSpeed)));
+                        if (better) { bestMetric = score; bestRank = rank; bestSpeed = speed; selected = candidate; }
                     }
-                if (selected == null || tied) throw new InvalidOperationException("Не удалось однозначно выбрать исходную сеть. Отключите другие VPN/лишние сетевые адаптеры самостоятельно.");
-                string dns = null;
-                foreach (var address in selected.GetIPProperties().DnsAddresses)
-                    if (address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address) && !address.Equals(IPAddress.Any)) { dns = address.ToString(); break; }
+                if (selected == null) throw new InvalidOperationException("Не удалось найти активную исходную сеть для VK. Проверьте Wi-Fi или кабель.");
+                string dns = FirstIpv4Dns(selected);
                 if (dns == null) throw new InvalidOperationException("У исходного адаптера нет IPv4 DNS для подключения VK.");
                 return new PhysicalLink { Name = selected.Name, Dns = dns };
             }

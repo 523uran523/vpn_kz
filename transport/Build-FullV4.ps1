@@ -1,12 +1,18 @@
 $ErrorActionPreference = 'Stop'
 $vkRoot = $PSScriptRoot
 $vkGo = Join-Path $vkRoot 'toolchain\go\bin\go.exe'
-$env:GOTOOLCHAIN='local'
+if (-not (Test-Path -LiteralPath $vkGo -PathType Leaf)) {
+    $sysGo = Get-Command go -ErrorAction SilentlyContinue
+    if (-not $sysGo) { throw 'Go compiler not found (neither transport\toolchain\go\bin\go.exe nor go in PATH).' }
+    $vkGo = $sysGo.Source
+} else {
+    $env:GOTOOLCHAIN='local'
+    $env:GOCACHE=Join-Path $vkRoot 'cache\build'
+    $env:GOPATH=Join-Path $vkRoot 'cache\gopath'
+    $env:GOMODCACHE=Join-Path $vkRoot 'cache\modules'
+    $env:GOPROXY='off'
+}
 $env:CGO_ENABLED='0'
-$env:GOCACHE=Join-Path $vkRoot 'cache\build'
-$env:GOPATH=Join-Path $vkRoot 'cache\gopath'
-$env:GOMODCACHE=Join-Path $vkRoot 'cache\modules'
-$env:GOPROXY='off'
 $output = Join-Path $vkRoot 'bin\kz-vk-full-transport-v4.exe'
 if (Test-Path -LiteralPath $output) { throw 'Preserve existing v4 binary. Use a new name.' }
 Push-Location (Join-Path $vkRoot 'upstream')

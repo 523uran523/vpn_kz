@@ -23,12 +23,17 @@ namespace KzVpn
         private static readonly Color KzTop = Color.FromRgb(0x34, 0xD3, 0x99);
         private static readonly Color KzBottom = Color.FromRgb(0x0E, 0x9F, 0x6E);
 
+        private static readonly Color DotReady = Color.FromRgb(0x4A, 0xDE, 0x80);
+        private static readonly Color DotLive = Color.FromRgb(0x8C, 0xF7, 0xBE);
+        private static readonly Color DotMissing = Color.FromRgb(0x3D, 0x4F, 0x69);
+
         private static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(
             "Progress", typeof(double), typeof(ModeSwitch),
             new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
 
         private int selected;
         private bool hover;
+        private bool kzAvailable = true, vkAvailable = true, connected;
 
         internal ModeSwitch()
         {
@@ -42,6 +47,20 @@ namespace KzVpn
         }
 
         internal event SelectionChangedEventHandler SelectionChanged;
+
+        internal void SetAvailability(bool kz, bool vk)
+        {
+            if (kzAvailable == kz && vkAvailable == vk) return;
+            kzAvailable = kz; vkAvailable = vk;
+            InvalidateVisual();
+        }
+
+        internal void SetConnected(bool value)
+        {
+            if (connected == value) return;
+            connected = value;
+            InvalidateVisual();
+        }
 
         private double Progress
         {
@@ -131,6 +150,8 @@ namespace KzVpn
                 new LinearGradientBrush(thumbTop, thumbBottom, 90), null, thumb,
                 Math.Min((h - pad * 2) / 2 - 1.5, 18), Math.Min((h - pad * 2) / 2 - 1.5, 18));
 
+            bool[] avail = { kzAvailable, vkAvailable };
+            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             for (int i = 0; i < 2; i++)
             {
                 double emphasis = 1 - Math.Min(1, Math.Abs(Progress - i));
@@ -138,10 +159,19 @@ namespace KzVpn
                 var typeface = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal,
                     emphasis > 0.5 ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
                 var text = new FormattedText(Labels[i], CultureInfo.GetCultureInfo("ru-RU"),
-                    FlowDirection.LeftToRight, typeface, 13, new SolidColorBrush(color),
-                    VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                    FlowDirection.LeftToRight, typeface, 13, new SolidColorBrush(color), dpi);
+                double dotR = 3.0;
+                double gap = 7.0;
+                double groupWidth = text.Width + gap + dotR * 2;
                 double centerX = pad + segment * (i + 0.5);
-                dc.DrawText(text, new Point(centerX - text.Width / 2, (h - text.Height) / 2));
+                double textX = centerX - groupWidth / 2;
+                dc.DrawText(text, new Point(textX, (h - text.Height) / 2));
+                double dotX = textX + text.Width + gap + dotR;
+                bool live = connected && i == selected && avail[i];
+                Color dotColor = live ? DotLive : avail[i] ? DotReady : DotMissing;
+                if (live)
+                    dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x55, 0x34, 0xD3, 0x99)), null, new Point(dotX, h / 2), dotR + 3, dotR + 3);
+                dc.DrawEllipse(new SolidColorBrush(dotColor), null, new Point(dotX, h / 2), dotR, dotR);
             }
 
             if (!IsEnabled) dc.Pop();

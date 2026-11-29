@@ -15,6 +15,8 @@ import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.Locale;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -26,7 +28,8 @@ public final class VkVpnService extends VpnService {
     static volatile boolean running=false;
     static volatile String state="idle", errorCode="", mode="VK";
     static volatile int channels=0;
-    static volatile long tx=0,rx=0;
+    static volatile long tx=0,rx=0,txBps=0,rxBps=0;
+    private static volatile VkVpnService activeInstance=null;
     /** Приложения, которые владелец хочет видеть вне туннеля. */
     private static final String[] BYPASS={
         "com.vkontakte.android","com.vk.vkvideo","com.vk.im","ru.vk.store",
@@ -43,8 +46,8 @@ public final class VkVpnService extends VpnService {
     private Network physical;
     private boolean seenPhysical=false;
     private long lastPathChange=0;
-    private boolean polling=false;
     private long lastAutoSwitch=0;
+    private ScheduledFuture<?> pollTask;
     private String loggedState="";
     private String notified="";
     private long lastTx=0,lastRx=0,lastPollTime=0;
@@ -59,11 +62,12 @@ public final class VkVpnService extends VpnService {
         }
         if(intent!=null && intent.hasExtra(MODE)) mode=intent.getStringExtra(MODE);
         if(!started.compareAndSet(false,true))return START_NOT_STICKY;
-        ending.set(false); state="connecting"; errorCode=""; channels=0; tx=0; rx=0; lastTx=0; lastRx=0; lastPollTime=0; running=true;
+        activeInstance=this;
+        ending.set(false); state="connecting"; errorCode=""; channels=0; tx=0; rx=0; txBps=0; rxBps=0; lastTx=0; lastRx=0; lastPollTime=0; running=true;
         LogStore.event(this,"connect mode="+mode);
         VpnTileService.refresh(this);
         NotificationManager manager=getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("vpn","VK Tunnel",NotificationManager.IMPORTANCE_LOW));
+        if(manager!=null)manager.createNotificationChannel(new NotificationChannel("vpn","KZ VPN",NotificationManager.IMPORTANCE_LOW));
         try {
             if(Build.VERSION.SDK_INT>=34)startForeground(21,notification("Подключение…"),ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
             else startForeground(21,notification("Подключение…"));
@@ -76,7 +80,7 @@ public final class VkVpnService extends VpnService {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,VkVpnService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,"vpn").setSmallIcon(R.drawable.ic_vpn)
-            .setContentTitle("VK Tunnel · "+mode).setContentText(text).setContentIntent(open).setOngoing(true)
+            .setContentTitle("KZ VPN · "+mode).setContentText(text).setContentIntent(open).setOngoing(true)
             .addAction(new Notification.Action.Builder(R.drawable.ic_vpn,"Отключить",stop).build()).build();
     }
 
@@ -98,18 +102,18 @@ public final class VkVpnService extends VpnService {
             if(tunnel==null){try{Thread.sleep(800);}catch(Exception ignored){}tunnel=b.establish();}
             if(tunnel==null){fail("permission_required");return;}
             if(ending.get()){cleanup(false);return;}
+            activeInstance=this;
+            registerNetworkWatch();
             int fd=ParcelFileDescriptor.dup(tunnel.getFileDescriptor()).detachFd();
             if(NativeBridge.start(fd,raw,mode)!=0){fail("native_start_failed");return;}
-            registerNetworkWatch();
             schedulePoll();
             LogStore.event(this,"tunnel up mode="+mode);
         } catch(Exception e){fail("service_failed");}
     }
 
     private void schedulePoll(){
-        if(polling)return;
-        polling=true;
-        worker.scheduleAtFixedRate(this::poll,0,1,TimeUnit.SECONDS);
+        if(pollTask!=null && !pollTask.isCancelled() && !pollTask.isDone())return;
+        pollTask=worker.scheduleAtFixedRate(this::poll,0,1,TimeUnit.SECONDS);
     }
 
     private void registerNetworkWatch(){
@@ -145,11 +149,19 @@ public final class VkVpnService extends VpnService {
 
     private void switchMode(String next){
         if(ending.get()||next.equals(mode))return;
-        mode=next;state="connecting";errorCode="";channels=0;tx=0;rx=0;lastTx=0;lastRx=0;lastPollTime=0;notified="Переключение режима…";
-        getSystemService(NotificationManager.class).notify(21,notification("Переключение режима…"));
+        if(pollTask!=null){pollTask.cancel(false);pollTask=null;}
+        mode=next;state="connecting";errorCode="";loggedState="";channels=0;tx=0;rx=0;txBps=0;rxBps=0;lastTx=0;lastRx=0;lastPollTime=0;notified="Переключение режима…";
+        NotificationManager manager=getSystemService(NotificationManager.class);
+        if(manager!=null)manager.notify(21,notification("Переключение режима…"));
         try{NativeBridge.stop();}catch(Exception ignored){}
         if(tunnel!=null){try{tunnel.close();}catch(Exception ignored){}tunnel=null;}
         connect();
+    }
+
+    static boolean protectFd(int fd){
+        VkVpnService svc=activeInstance;
+        if(svc==null||fd<0)return false;
+        try{return svc.protect(fd);}catch(Exception ignored){return false;}
     }
 
     /** Своё приложение и мессенджеры/VK/Яндекс идут напрямую, мимо туннеля. */
@@ -182,15 +194,18 @@ public final class VkVpnService extends VpnService {
         b.addRoute("0.0.0.0",0);
         if(hasV6)b.addRoute("::",0);
         JSONArray dns=tun.optJSONArray("dns_address");
-        if(dns!=null)for(int i=0;i<dns.length();i++){String value=dns.getString(i);if(value.indexOf(':')<0)b.addDnsServer(value);}
+        boolean hasDns=false;
+        if(dns!=null)for(int i=0;i<dns.length();i++){String value=dns.getString(i);if(value.indexOf(':')<0){b.addDnsServer(value);hasDns=true;}}
+        if(!hasDns)b.addDnsServer("172.19.0.2");
         if(Build.VERSION.SDK_INT>=29)b.setMetered(false);
         tunnel=b.establish();
         if(tunnel==null){try{Thread.sleep(800);}catch(Exception ignored){}tunnel=b.establish();}
         if(tunnel==null){fail("permission_required");return;}
         if(ending.get()){cleanup(false);return;}
+        activeInstance=this;
+        registerNetworkWatch();
         int fd=ParcelFileDescriptor.dup(tunnel.getFileDescriptor()).detachFd();
         if(NativeBridge.start(fd,raw,mode)!=0){fail("native_start_failed");return;}
-        registerNetworkWatch();
         schedulePoll();
         LogStore.event(this,"tunnel up mode="+mode);
     }
@@ -232,8 +247,9 @@ public final class VkVpnService extends VpnService {
             if(lastPollTime>0){
                 long dt=now-lastPollTime;
                 if(dt>0){
-                    long txSpeed=((tx-lastTx)*1000)/dt;
-                    long rxSpeed=((rx-lastRx)*1000)/dt;
+                    long txSpeed=Math.max(0L,((tx-lastTx)*1000L)/dt);
+                    long rxSpeed=Math.max(0L,((rx-lastRx)*1000L)/dt);
+                    txBps=txSpeed; rxBps=rxSpeed;
                     speedTxt=" · ↑"+fmtSpeed(txSpeed)+"/s ↓"+fmtSpeed(rxSpeed)+"/s";
                 }
             }
@@ -248,18 +264,19 @@ public final class VkVpnService extends VpnService {
         } catch(Exception e){fail("service_failed");}
     }
 
-    private static String fmtSpeed(long bps){if(bps<1024)return bps+" Б";if(bps<1024*1024)return String.format("%.1f КБ",bps/1024.0);return String.format("%.1f МБ",bps/1048576.0);}
+    private static String fmtSpeed(long bps){if(bps<1024)return bps+" Б";if(bps<1024*1024)return String.format(Locale.US,"%.1f КБ",bps/1024.0);return String.format(Locale.US,"%.1f МБ",bps/1048576.0);}
 
     private void fail(String code) { errorCode=code;state="error";LogStore.event(this,"error "+code+" mode="+mode);requestStop(true); }
     private void requestStop(boolean keepError) {
         if(ending.compareAndSet(false,true))worker.execute(()->cleanup(keepError));
     }
     private void cleanup(boolean keepError) {
+        if(pollTask!=null){pollTask.cancel(false);pollTask=null;}
         if(callback!=null && connectivity!=null){try{connectivity.unregisterNetworkCallback(callback);}catch(Exception ignored){}callback=null;}
-        polling=false;
         try{NativeBridge.stop();}catch(Exception ignored){}
+        if(activeInstance==this)activeInstance=null;
         if(tunnel!=null){try{tunnel.close();}catch(Exception ignored){}tunnel=null;}
-        running=false;channels=0;
+        running=false;channels=0;txBps=0;rxBps=0;loggedState="";notified="";
         VpnTileService.refresh(this);
         LogStore.event(this,"stopped mode="+mode+(errorCode.isEmpty()?"":" error="+errorCode));
         if(!keepError){state="idle";errorCode="";}

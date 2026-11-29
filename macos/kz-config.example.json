@@ -29,12 +29,8 @@
         "172.19.0.1/30",
         "fdfe:dcba:9876::1/126"
       ],
-      "mtu": 1500,
-      "dns_mode": "hijack",
-      "dns_address": [
-        "172.19.0.2",
-        "fdfe:dcba:9876::2"
-      ],
+      "mtu": 1400,
+      "stack": "system",
       "auto_route": true,
       "strict_route": true,
       "route_exclude_address": [
@@ -66,8 +62,8 @@
         },
         "reality": {
           "enabled": true,
-      "public_key": "REPLACE_WITH_REALITY_PUBLIC_KEY",
-      "short_id": "REPLACE_WITH_SHORT_ID"
+          "public_key": "REPLACE_WITH_REALITY_PUBLIC_KEY",
+          "short_id": "REPLACE_WITH_SHORT_ID"
         }
       }
     },

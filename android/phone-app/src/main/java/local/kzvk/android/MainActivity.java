@@ -42,7 +42,7 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final Runnable refresh=new Runnable(){public void run(){render();handler.postDelayed(this,800);}};
+    private final Runnable refresh=new Runnable(){public void run(){render();handler.postDelayed(this,1000);}};
     private boolean ready=false,initializing=true;
 
     private LinearLayout root;
@@ -51,11 +51,13 @@ public final class MainActivity extends Activity {
     private TextView powerLabel;
     private LinearLayout modeContainer;
     private ModeSwitchView modeSwitch;
+    private View statusDot;
+    private GradientDrawable statusDotBg;
     private TextView statusText;
     private TextView detailText;
-    private TextView statsHint;
+    private TextView rxValue,rxMeta,txValue,txMeta;
 
-    private String currentMode="VK";
+    private String currentMode="KZ";
     private boolean modeInitialized=false;
     private ConnectivityManager.NetworkCallback autoWatch;
     private boolean updatePending;
@@ -83,47 +85,106 @@ public final class MainActivity extends Activity {
 
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
+    private LinearLayout statCard(String heading,TextView[] out){
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF14243A,0xFF0F1B2E});
+        bg.setCornerRadius(dp(14));bg.setStroke(dp(1),0xFF24344E);
+        card.setBackground(bg);card.setPadding(dp(13),dp(13),dp(13),dp(13));
+        card.setClickable(true);card.setFocusable(true);
+        card.setOnClickListener(v->showStatsDialog());
+
+        TextView label=new TextView(this);label.setText(heading);label.setTextSize(10.5f);
+        label.setTextColor(0xFF7C93B1);label.setLetterSpacing(0.10f);
+        label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        card.addView(label);
+
+        TextView val=new TextView(this);val.setText("—");val.setTextSize(20);
+        val.setTextColor(0xFFE7EEF8);val.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+        LinearLayout.LayoutParams valParams=new LinearLayout.LayoutParams(-1,-2);valParams.setMargins(0,dp(5),0,0);
+        card.addView(val,valParams);
+
+        TextView meta=new TextView(this);meta.setText("Мбит/с · текущий");meta.setTextSize(10.5f);
+        meta.setTextColor(0xFF7C93B1);
+        card.addView(meta);
+
+        out[0]=val;out[1]=meta;
+        return card;
+    }
+
     @Override public void onCreate(Bundle stateBundle){
         super.onCreate(stateBundle);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Color.rgb(12,20,35));
-        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(28),dp(28),dp(28),dp(24));
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xFF0C1423);
+        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(24),dp(18),dp(24),dp(20));
         scroll.addView(root);setContentView(scroll);
         root.setOnApplyWindowInsetsListener((view,insets)->{
             int top=insets.getSystemWindowInsetTop(),bottom=insets.getSystemWindowInsetBottom();
-            view.setPadding(dp(28),dp(28)+top,dp(28),dp(24)+bottom);return insets;
+            view.setPadding(dp(24),dp(16)+top,dp(24),dp(20)+bottom);return insets;
         });root.requestApplyInsets();
 
-        LinearLayout topBar=new LinearLayout(this);topBar.setOrientation(LinearLayout.HORIZONTAL);topBar.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
-        topBar.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(56)));
-        gearIcon=new ImageView(this);gearIcon.setImageResource(R.drawable.ic_settings);gearIcon.setColorFilter(0xFF9FB2CC);gearIcon.setPadding(dp(8),dp(8),dp(8),dp(8));
-        gearIcon.setOnClickListener(v->openSettings());topBar.addView(gearIcon);
+        LinearLayout topBar=new LinearLayout(this);topBar.setOrientation(LinearLayout.HORIZONTAL);topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(50)));
+        TextView brand=new TextView(this);brand.setText("KZ VPN");brand.setTextSize(17);
+        brand.setTextColor(0xFFE7EEF8);brand.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+        topBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1f));
+
+        gearIcon=new ImageView(this);gearIcon.setImageResource(R.drawable.ic_settings);gearIcon.setColorFilter(0xFF9FB2CC);
+        GradientDrawable gearBg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF14243A,0xFF0F1B2E});
+        gearBg.setCornerRadius(dp(14));gearBg.setStroke(dp(1),0xFF2A3D58);
+        gearIcon.setBackground(gearBg);gearIcon.setPadding(dp(11),dp(11),dp(11),dp(11));
+        gearIcon.setContentDescription("Настройки");
+        gearIcon.setOnClickListener(v->openSettings());
+        topBar.addView(gearIcon,new LinearLayout.LayoutParams(dp(44),dp(44)));
         root.addView(topBar);
 
         LinearLayout powerContainer=new LinearLayout(this);powerContainer.setOrientation(LinearLayout.VERTICAL);powerContainer.setGravity(Gravity.CENTER);
-        powerContainer.setLayoutParams(new LinearLayout.LayoutParams(-1,-1,1f));
-        powerButton=new PowerButtonView(this);powerButton.setLayoutParams(new LinearLayout.LayoutParams(dp(170),dp(170)));
+        LinearLayout.LayoutParams powerWrapParams=new LinearLayout.LayoutParams(-1,0,1f);
+        powerContainer.setLayoutParams(powerWrapParams);
+        powerButton=new PowerButtonView(this);powerButton.setLayoutParams(new LinearLayout.LayoutParams(dp(172),dp(172)));
         powerButton.setOnClickListener(v->toggle());
         powerContainer.addView(powerButton);
-        powerLabel=new TextView(this);powerLabel.setText("ВКЛЮЧИТЬ");powerLabel.setTextSize(16);powerLabel.setTextColor(0xFF7C93B1);powerLabel.setGravity(Gravity.CENTER);
-        powerContainer.addView(powerLabel);
+        powerLabel=new TextView(this);powerLabel.setText("ВКЛЮЧИТЬ");powerLabel.setTextSize(11);
+        powerLabel.setTextColor(0xFF7C93B1);powerLabel.setLetterSpacing(0.14f);
+        powerLabel.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        powerLabel.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-2,-2);labelParams.setMargins(0,dp(4),0,0);
+        powerContainer.addView(powerLabel,labelParams);
         root.addView(powerContainer);
 
         modeContainer=new LinearLayout(this);modeContainer.setOrientation(LinearLayout.HORIZONTAL);modeContainer.setGravity(Gravity.CENTER);
-        modeContainer.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(64)));modeContainer.setVisibility(View.GONE);
+        LinearLayout.LayoutParams modeWrapParams=new LinearLayout.LayoutParams(-1,-2);modeWrapParams.setMargins(0,dp(12),0,0);
+        modeContainer.setLayoutParams(modeWrapParams);modeContainer.setVisibility(View.GONE);
         modeSwitch=new ModeSwitchView(this);
-        LinearLayout.LayoutParams switchParams=new LinearLayout.LayoutParams(dp(236),dp(50));switchParams.setMargins(0,dp(6),0,dp(6));
-        modeSwitch.setLayoutParams(switchParams);
+        modeSwitch.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(46)));
         modeSwitch.setOnModeSelectedListener(this::onModeSelected);
         modeContainer.addView(modeSwitch);
         root.addView(modeContainer);
 
-        statusText=new TextView(this);statusText.setText("Выключено");statusText.setTextSize(16);statusText.setTextColor(0xFFB0C0D5);statusText.setGravity(Gravity.CENTER);
-        root.addView(statusText);
-        detailText=new TextView(this);detailText.setText("Нажмите кнопку для подключения");detailText.setTextSize(13);detailText.setTextColor(0xFF7C93B1);detailText.setGravity(Gravity.CENTER);
-        root.addView(detailText);
+        LinearLayout stateRow=new LinearLayout(this);stateRow.setOrientation(LinearLayout.HORIZONTAL);stateRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams stateParams=new LinearLayout.LayoutParams(-1,-2);stateParams.setMargins(0,dp(20),0,0);
+        statusDot=new View(this);
+        statusDotBg=new GradientDrawable();statusDotBg.setShape(GradientDrawable.OVAL);statusDotBg.setColor(0xFF7C93B1);
+        statusDot.setBackground(statusDotBg);
+        LinearLayout.LayoutParams dotParams=new LinearLayout.LayoutParams(dp(7),dp(7));dotParams.setMargins(0,0,dp(8),0);
+        stateRow.addView(statusDot,dotParams);
+        statusText=new TextView(this);statusText.setText("VPN выключен");statusText.setTextSize(17);
+        statusText.setTextColor(0xFFE7EEF8);statusText.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+        stateRow.addView(statusText);
+        root.addView(stateRow,stateParams);
 
-        statsHint=new TextView(this);statsHint.setText("Статистика");statsHint.setTextSize(12);statsHint.setTextColor(0xFF61738D);statsHint.setGravity(Gravity.CENTER);
-        statsHint.setOnClickListener(v->showStatsDialog());root.addView(statsHint);
+        detailText=new TextView(this);detailText.setText("Нажмите кнопку для подключения");detailText.setTextSize(12);
+        detailText.setTextColor(0xFF7C93B1);detailText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams detailParams=new LinearLayout.LayoutParams(-1,-2);detailParams.setMargins(0,dp(7),0,0);
+        root.addView(detailText,detailParams);
+
+        LinearLayout statsRow=new LinearLayout(this);statsRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.setMargins(0,dp(18),0,0);
+        TextView[] rxOut=new TextView[2],txOut=new TextView[2];
+        LinearLayout rxCard=statCard("↓  ПРИЁМ",rxOut);rxValue=rxOut[0];rxMeta=rxOut[1];
+        LinearLayout txCard=statCard("↑  ПЕРЕДАЧА",txOut);txValue=txOut[0];txMeta=txOut[1];
+        LinearLayout.LayoutParams rxParams=new LinearLayout.LayoutParams(0,-2,1f);rxParams.setMargins(0,0,dp(7),0);
+        LinearLayout.LayoutParams txParams=new LinearLayout.LayoutParams(0,-2,1f);txParams.setMargins(dp(7),0,0,0);
+        statsRow.addView(rxCard,rxParams);statsRow.addView(txCard,txParams);
+        root.addView(statsRow,statsParams);
 
         io.execute(()->{boolean ok=false;try{ProfileStore.ensureIdentity(this);ok=true;}catch(Exception|LinkageError ignored){}
             final boolean result=ok;runOnUiThread(()->{initializing=false;ready=result;if(!result){statusText.setText("Ошибка подготовки");detailText.setText("Не удалось подготовить ядро");}render();});});
@@ -142,6 +203,11 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    private static String formatMbps(long bps){
+        double mbps=bps*8.0/1000000.0;
+        return String.format(new Locale("ru","RU"),"%.2f",mbps);
+    }
+
     private void render(){
         if(initializing||!ready)return;
         boolean active=VkVpnService.running;
@@ -149,27 +215,67 @@ public final class MainActivity extends Activity {
         boolean hasVk=ProfileStore.hasProfile(this);
         boolean hasKz=ProfileStore.hasKzProfile(this);
         if(!modeInitialized){
-            if(!hasVk&&hasKz)currentMode="KZ";
-            else if(hasVk&&!hasKz)currentMode="VK";
+            if(hasKz)currentMode="KZ";
+            else if(hasVk)currentMode="VK";
             modeInitialized=true;
         }
         boolean configured="KZ".equals(currentMode)?hasKz:hasVk;
-        powerButton.setEnabled(active||configured);powerButton.setAlpha(active||configured?1f:0.4f);powerButton.setActive(active);
+        String svcState=VkVpnService.state;
+        boolean isError=!active&&"error".equals(svcState);
+        boolean isConnected=active&&"connected".equals(svcState);
+
+        powerButton.setEnabled(active||configured);powerButton.setAlpha(active||configured?1f:0.45f);
+        powerButton.setMode(currentMode);
+        powerButton.setError(isError);
+        powerButton.setActive(active);
+
         modeContainer.setVisibility((hasVk||hasKz)?View.VISIBLE:View.GONE);
-        modeSwitch.setAvailability(hasVk,hasKz);
-        modeSwitch.setConnected(active);
+        modeSwitch.setAvailability(hasKz,hasVk);
+        modeSwitch.setConnected(isConnected);
         modeSwitch.setMode(currentMode,true);
-        if(active){powerLabel.setText("ОТКЛЮЧИТЬ");
-            statusText.setText("connected".equals(VkVpnService.state)?"Подключено":"reconnecting".equals(VkVpnService.state)?"Восстановление…":"Подключение…");
-            detailText.setText("KZ".equals(currentMode)?"Режим: KZ · через сервер KZ":"Режим: VK · "+VkVpnService.channels+"/4 каналов");
-        } else {powerLabel.setText("ВКЛЮЧИТЬ");
-            statusText.setText("Выключено");
-            if(!hasVk&&!hasKz)detailText.setText("Ключ телефона создан · ожидаются настройки сервера");
-            else if(!configured)detailText.setText("Нет профиля для режима "+currentMode);
-            else detailText.setText(ProfileStore.autoMode(this)?"Авто по Wi-Fi · режим выбирается сам":"Нажмите кнопку для подключения");
+
+        if(active){
+            powerLabel.setText("ОТКЛЮЧИТЬ");
+            if(isConnected){
+                statusText.setText(currentMode+" · туннель запущен");
+                statusDotBg.setColor(0xFF34D399);
+            } else if("reconnecting".equals(svcState)){
+                statusText.setText("Восстановление "+currentMode+"…");
+                statusDotBg.setColor(0xFFF59E0B);
+            } else {
+                statusText.setText("Подключение "+currentMode+"…");
+                statusDotBg.setColor(0xFFF59E0B);
+            }
+            detailText.setTextColor(0xFF7C93B1);
+            detailText.setText("KZ".equals(currentMode)?"Трафик направлен через защищённый KZ-канал":"Режим VK · каналов "+VkVpnService.channels+"/4");
+        } else {
+            powerLabel.setText("ВКЛЮЧИТЬ");
+            if(isError){
+                statusText.setText("Ошибка подключения "+currentMode);
+                statusDotBg.setColor(0xFFFF737B);
+                detailText.setTextColor(0xFFFF737B);
+                detailText.setText(errorMessage(VkVpnService.errorCode));
+            } else {
+                statusText.setText("VPN выключен");
+                statusDotBg.setColor(0xFF7C93B1);
+                detailText.setTextColor(0xFF7C93B1);
+                if(!hasVk&&!hasKz)detailText.setText("Ключ телефона создан · откройте Настройки → Подключение");
+                else if(!configured)detailText.setText("Нет профиля для режима "+currentMode);
+                else detailText.setText(ProfileStore.autoMode(this)?"Автопереключение по Wi-Fi · режим выбирается сам":"Выберите режим и нажмите для запуска");
+            }
         }
-        String s=VkVpnService.state;
-        if("error".equals(s))detailText.setText(errorMessage(VkVpnService.errorCode));
+
+        if(isConnected){
+            rxValue.setText(formatMbps(VkVpnService.rxBps));
+            txValue.setText(formatMbps(VkVpnService.txBps));
+            rxMeta.setText("Мбит/с · " + bytes(VkVpnService.rx));
+            txMeta.setText("Мбит/с · " + bytes(VkVpnService.tx));
+        } else {
+            rxValue.setText("—");
+            txValue.setText("—");
+            rxMeta.setText("Мбит/с · текущий");
+            txMeta.setText("Мбит/с · текущий");
+        }
     }
 
     private void showStatsDialog(){
@@ -193,8 +299,9 @@ public final class MainActivity extends Activity {
 
     private void toggle(){
         if(VkVpnService.running){startService(new Intent(this,VkVpnService.class).setAction(VkVpnService.STOP));return;}
-        new AlertDialog.Builder(this).setTitle("Включить VK Tunnel?")
-            .setMessage("Android переключит VPN на этом телефоне. Текущие профили сохранятся.")
+        String label="KZ".equals(currentMode)?"Включить KZ VPN?":"Включить VK VPN?";
+        new AlertDialog.Builder(this).setTitle(label)
+            .setMessage("Android переключит VPN на этом телефоне для режима "+currentMode+". Текущие профили сохранятся.")
             .setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->prepareVpn()).show();
     }
     private void prepareVpn(){
@@ -437,23 +544,29 @@ public final class MainActivity extends Activity {
         try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(EnrollClient.SITE)));}
         catch(Exception ignored){new AlertDialog.Builder(this).setTitle("Сайт регистрации").setMessage(EnrollClient.SITE).setPositiveButton("Понятно",null).show();}
     }
-    /** Минималистичная круглая кнопка журнала в углу раздела. */
+    /** Минималистичная круглая кнопка журнала в стиле Windows. */
     private View logButton(){
         ImageView button=new ImageView(this);button.setImageResource(R.drawable.ic_logs);
-        button.setColorFilter(0xFF7C93B1);button.setPadding(dp(8),dp(8),dp(8),dp(8));
-        GradientDrawable bg=new GradientDrawable();bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(0xFF0F1B2E);bg.setStroke(dp(1),0xFF2A3D58);
+        button.setColorFilter(0xFFFFFFFF);button.setPadding(dp(11),dp(11),dp(11),dp(11));
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF8B5CF6,0xFF6D28D9});
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setStroke(dp(1),0xFFA78BFA);
         button.setBackground(bg);button.setClickable(true);button.setFocusable(true);
         button.setContentDescription("Логи");
         button.setOnClickListener(v->openLogsFolder());
         return button;
     }
     private void showBenchDialog(){
-        LinearLayout card=dialogCard("ПРОВЕРКА СЕТИ");
-        View logs=logButton();
-        LinearLayout.LayoutParams logsParams=new LinearLayout.LayoutParams(dp(34),dp(34));
-        logsParams.setMargins(0,dp(10),0,0);
-        card.addView(logs,logsParams);
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF17263D,0xFF0D182A});
+        bg.setCornerRadius(dp(22));bg.setStroke(dp(1),0xFF2A3D58);
+        card.setBackground(bg);card.setPadding(dp(18),dp(18),dp(18),dp(18));card.setMinimumWidth(dp(300));
+        LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=new TextView(this);title.setText("ПРОВЕРКА СЕТИ");title.setTextSize(12);title.setLetterSpacing(0.18f);
+        title.setTextColor(0xFF7C93B1);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
+        header.addView(logButton(),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        card.addView(header);
         card.addView(note("Прямой канал: приложение исключено из своего VPN, поэтому замер идёт мимо туннеля. Один и тот же канал используется режимами KZ (TCP 443) и VK (UDP 56001).",0xFF7C93B1));
 
         final TextView result=note("Нажмите «Начать проверку».",0xFF9FB2CC);
@@ -557,7 +670,7 @@ public final class MainActivity extends Activity {
         else {
             final Runnable install=new Runnable(){public void run(){
                 if(!UpdateChecker.canInstall(MainActivity.this)){
-                    hint.setText("Android требует разрешить установку из неизвестных источников для VK Tunnel.");
+                    hint.setText("Android требует разрешить установку из неизвестных источников для KZ VPN.");
                     hint.setTextColor(0xFFFF8F8F);
                     actionButton.setText("Открыть настройки");
                     // Обязательное обновление нельзя заблокировать намертво: без

@@ -1,8 +1,8 @@
 import Foundation
 
 enum TunnelMode: String {
-    case vk
     case kz
+    case vk
 
-    var title: String { self == .vk ? "VK" : "Казахстан" }
+    var title: String { self == .kz ? "KZ" : "VK" }
 }

@@ -21,34 +21,57 @@ final class VKCore {
     }
 
     func validate(profile: Data, mode: TunnelMode) -> Int32 {
-        switch mode {
-        case .vk:
-            return profile.withUnsafeBytes { buffer in
-                guard let base = buffer.bindMemory(to: CChar.self).baseAddress else { return Int32(-1) }
-                return KZValidate(base)
-            }
-        case .kz:
-            return profile.withUnsafeBytes { buffer in
-                guard let base = buffer.bindMemory(to: CChar.self).baseAddress else { return Int32(-1) }
-                return KZValidateKZ(base)
+        guard let text = String(data: profile, encoding: .utf8) else {
+            return -1
+        }
+        return text.withCString { cStr in
+            switch mode {
+            case .vk:
+                return KZValidate(cStr)
+            case .kz:
+                return KZValidateKZ(cStr)
             }
         }
     }
 
-    func start(profile: Data, mode: TunnelMode) -> Int32 {
-        let modeC = strdup(mode.rawValue)!
-        defer { free(modeC) }
-        return profile.withUnsafeBytes { buffer in
-            guard let base = buffer.bindMemory(to: CChar.self).baseAddress else { return Int32(-1) }
-            return KZStartIos(base, modeC)
+    func findUtunFd() -> Int32 {
+        KZFindUtunFd()
+    }
+
+    func start(fd: Int32, profile: Data, mode: TunnelMode) -> Int32 {
+        guard let text = String(data: profile, encoding: .utf8) else {
+            return -1
         }
+        return text.withCString { profileC in
+            mode.rawValue.withCString { modeC in
+                if fd > 0 {
+                    return KZStartIosWithFd(fd, profileC, modeC)
+                }
+                return KZStartIos(profileC, modeC)
+            }
+        }
+    }
+
+    func setPacketWriter(_ writer: (@convention(c) (UnsafeRawPointer?, Int32, Int32) -> Void)?) {
+        KZSetPacketWriter(writer)
+    }
+
+    func pushPacket(_ data: Data) {
+        data.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress, buffer.count > 0 else { return }
+            KZPushPacket(base, Int32(buffer.count))
+        }
+    }
+
+    func pathChanged() {
+        KZPathChanged()
     }
 
     func stop() {
         KZStop()
     }
 
-    func status() -> (state: String, rx: Int64, tx: Int64)? {
+    func status() -> (state: String, code: String, mode: String, rx: Int64, tx: Int64)? {
         guard let raw = KZStatus() else { return nil }
         defer { KZFree(raw) }
         guard let data = String(cString: raw).data(using: .utf8),
@@ -56,8 +79,10 @@ final class VKCore {
             return nil
         }
         let state = json["state"] as? String ?? "unknown"
+        let code = json["code"] as? String ?? ""
+        let mode = json["mode"] as? String ?? ""
         let rx = (json["rx_bytes"] as? NSNumber)?.int64Value ?? 0
         let tx = (json["tx_bytes"] as? NSNumber)?.int64Value ?? 0
-        return (state, rx, tx)
+        return (state, code, mode, rx, tx)
     }
 }

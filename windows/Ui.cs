@@ -13,18 +13,25 @@ using Microsoft.Win32;
 
 namespace KzVpn
 {
-    // Palette and primitives mirror the Android 0.1.7 client: dark surface,
-    // gradient cards with a thin line, caps section labels and flat icons.
+    // Shared palette and primitives for Windows and Android clients: deep navy
+    // canvas, gradient cards with 1px borders, tracked caps labels and flat icons.
     internal static class Ui
     {
-        internal static SolidColorBrush Brush(string hex) { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); }
+        internal static SolidColorBrush Brush(string hex)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            return brush;
+        }
         internal static readonly Brush Ink = Brush("#E7EEF8"), Muted = Brush("#7C93B1"), Sub = Brush("#9FB2CC"),
             Green = Brush("#34D399"), Red = Brush("#FF737B"), Line = Brush("#2A3D58"),
             Blue = Brush("#4C8DFF"), Purple = Brush("#8B5CF6"), Orange = Brush("#F59E0B");
         internal static BitmapSource Icon;
         internal static LinearGradientBrush Gradient(string top, string bottom)
         {
-            return new LinearGradientBrush((Color)ColorConverter.ConvertFromString(top), (Color)ColorConverter.ConvertFromString(bottom), 90);
+            var gradient = new LinearGradientBrush((Color)ColorConverter.ConvertFromString(top), (Color)ColorConverter.ConvertFromString(bottom), 90);
+            gradient.Freeze();
+            return gradient;
         }
         internal static void LoadResources()
         {

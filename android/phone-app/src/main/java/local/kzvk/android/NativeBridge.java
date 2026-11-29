@@ -10,4 +10,5 @@ public final class NativeBridge {
     public static native void stop();
     public static native String status();
     public static native void pathChanged();
+    public static boolean protectFd(int fd) { return VkVpnService.protectFd(fd); }
 }

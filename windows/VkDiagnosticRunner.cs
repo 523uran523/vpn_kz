@@ -29,10 +29,16 @@ namespace KzVpn
         private bool cleanupFailed;
         internal bool IsRunning { get { return running; } }
 
-        internal static string FindRoot()
+        internal static string TryFindRoot()
         {
             for (var dir = new DirectoryInfo(Path.GetDirectoryName(Program.Self)); dir != null; dir = dir.Parent)
                 if (File.Exists(Path.Combine(dir.FullName, "Transport", "Diagnostic", "Start-Diagnostic.ps1"))) return dir.FullName;
+            return null;
+        }
+        internal static string FindRoot()
+        {
+            string root = TryFindRoot();
+            if (root != null) return root;
             throw new FileNotFoundException("Diagnostic package unavailable.");
         }
         private static string Arg(string value)

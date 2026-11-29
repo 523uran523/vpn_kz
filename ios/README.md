@@ -1,88 +1,37 @@
-﻿# VK Tunnel для iPhone — эскиз приложения
+# KZ VPN для iOS (Swift + Go c-archive)
 
-Это набросок iOS-версии приложения VK Tunnel (телефон Android-версии —
-`VPS-Control/Android/phone-app`). Полностью повторяет поведение: два режима
-(VK и Казахстан), кнопка включения, переключатель режима, авто-режим по Wi-Fi,
-загрузка конфигов, логи. Собирать нужно на MacBook в Xcode.
+iOS-версия **KZ VPN** (`ios/`) полностью повторяет интерфейс и логику Windows, Android и macOS: два режима (**KZ** и **VK**), центральная кнопка питания со свечением, переключатель режимов, автопереключение Wi-Fi → KZ / сотовая сеть → VK, загрузка и шифрование конфигов, диагностика и выгрузка логов.
 
-## Что уже сделано (этот эскиз)
+## Архитектура
 
-- `project.yml` — проект для XcodeGen (две цели: приложение + туннель).
-- `Resources/` — Info.plist и entitlements обеих целей (NetworkExtension,
-  app group `group.local.kzvk.ios`).
-- `Sources/App/` — весь UI-порт: кнопка с кольцом и свечением, переключатель
-  VK/Казахстан, мини-тумблер, карточка настроек, главный экран, анимации.
-- `Sources/Shared/` — `ProfileStore` (шифрованные профили, identity, ключ
-  публикуется в `public-key.txt`), `LogStore` (логи по дням, автоочистка,
-  512 КБ), `VKCore` (обёртка над Go), `TunnelMode`.
-- `Sources/Tunnel/PacketTunnelProvider.swift` — расширение туннеля: старт,
-  стоп, авто-переключение по NWPathMonitor, авто-ответ статуса приложению.
-- `VPS-Control/Android/native/exports_apple.go` + `runtime_apple.go` + `kz_apple.go` —
-  C-экспорты Go-ядра для iOS и заглушки darwin (см. TODO ниже).
+- `ios/project.yml` — конфигурация XcodeGen с двумя целями:
+  - `VKTunnel` (`local.kzvk.ios`) — основное приложение (`Sources/App/`, `Sources/Shared/`).
+  - `VKTunnelExtension` (`local.kzvk.ios.tunnel`) — расширение `NEPacketTunnelProvider` (`Sources/Tunnel/`, `Sources/Shared/`).
+- `android/native/exports_apple.go`, `runtime_apple.go`, `kz_apple.go` — общее Go-ядро, компилируемое в `ios/Bridge/libvkcore.a`:
+  - **Режим VK:** userspace WireGuard поверх `vk-turn-proxy` (если `utun` fd доступен, использует `tun.CreateTUNFromFile`; иначе — `applePacketTun` + `packetFlow.readPackets`/`writePackets`).
+  - **Режим KZ:** встроенный `sing-box` 1.14+ со стеком `gVisor`, очисткой десктопных полей TUN (`dns_mode`, `dns_address`, `auto_route`, `strict_route`), принудительным `sniff` / `hijack-dns` и удалённым DoH DNS.
+  - **Безопасность и память:** `debug.SetMemoryLimit(24 << 20)` и `GODEBUG=asyncpreemptoff=1` в C-конструкторе (укладывается в лимит ~50 МБ Jetsam для NetworkExtension).
+  - **Безопасный поиск `utun` fd:** `KZFindUtunFd()` использует `getsockopt(..., SYSPROTO_CONTROL, UTUN_OPT_IFNAME)` вместо незащищённого KVC, а `ProfileStore` хранит зашифрованные профили AES-GCM с классом защиты `completeUntilFirstUserAuthentication` для стабильной работы при заблокированном экране.
 
-## Сборка на Mac (по шагам)
+## Сборка на MacBook («из коробки»)
 
-1. Установить Xcode (App Store) и инструменты:
-   ```
+1. Установить Xcode (App Store), Command Line Tools, Go и XcodeGen:
+   ```sh
    xcode-select --install
    brew install xcodegen go
    ```
-2. Скопировать папку `VPS-Control` на Mac (вся она, не только `iPhone`).
-3. Собрать Go-ядро в статическую библиотеку (из `VPS-Control/Android/native`):
-   ```
-   CGO_ENABLED=1 GOOS=ios GOARCH=arm64 \
-     go build -buildmode=c-archive -o ../../iPhone/Bridge/libvkcore.a .
-   ```
-   (для симулятора — `GOARCH=arm64` + `SDK=iphonesimulator` через
-   `xcrun --sdk iphonesimulator --show-sdk-path`; можно собирать две
-   библиотеки и склеивать `lipo`, либо начать с одной для устройства).
-4. Сгенерировать проект и открыть:
-   ```
-   cd VPS-Control/iPhone
+2. Сгенерировать Xcode-проект и открыть его (`project.yml` автоматически вызовет `./build-core.sh` при первом билде, либо можно выполнить `./ios/build-core.sh` вручную — внутри `libvkcore.a` уже собраны и `sing-box` 1.14.3, и `vk-turn-proxy`):
+   ```sh
+   cd ios
    xcodegen generate
    open VKTunnel.xcodeproj
    ```
-5. В Xcode: обе цели → Signing & Capabilities → выбрать свою команду
-   (нужен платный Apple Developer, $99/год — для NetworkExtension иначе не
-   подписать). Проверить, что bundle id уникальны: `local.kzvk.ios` и
-   `local.kzvk.ios.tunnel`.
-6. Подключить iPhone, выбрать его как устройство и нажать Run.
+3. В Xcode для обеих целей (`VKTunnel` и `VKTunnelExtension`) указать свою команду подписи (`Signing & Capabilities` → платный Apple Developer аккаунт с поддержкой `NetworkExtension` и App Group `group.local.kzvk.ios`).
+4. Подключить iPhone по USB, выбрать устройство и запустить сборку (`Cmd+R`).
+5. После первого запуска открыть **Настройки → Подключение**, ввести одноразовый ключ `KZVK-XXXX-XXXX-XXXX` и ссылку звонка VK — приложение само зарегистрирует устройство на `kzvk-enroll` (`HTTPS 8443`) и загрузит оба профиля (`KZ` и `VK`), ручной перенос JSON не требуется.
 
-## TODO на Mac (порт Go-ядра, обязательно)
+## Важные примечания
 
-Все места помечены в коде комментарием `TODO(darwin-on-mac)`.
-
-1. `android/native/runtime_apple.go` — портировать `runtime.go`:
-   userspace WireGuard и turn-proxy поверх пакетного потока
-   NEPacketTunnelProvider (на iOS нет доступа к `/dev/utun`; образец — то,
-   как это сделано в WireGuardKit: читать/писать пакеты через
-   `packetFlow.readPackets`/`writePackets`).
-2. `android/native/kz_apple.go` — портировать `kz.go` (sing-box VLESS Reality)
-   на iOS: убрать зависимость от unix-fd, проверить, что sing-box собирается
-   под iOS.
-3. `Sources/Tunnel/PacketTunnelProvider.swift` — заменить вызов
-   `VKCore.shared.start(...)` на реальный мост «packetFlow → Go-ядро»
-   (сейчас там стоит заглушка, помеченная TODO).
-4. Проверить на реальном iPhone: включение, оба режима, авто-переключение
-   по Wi-Fi/мобильной сети, загрузка конфигов через «Файлы», запись логов.
-
-## Чего в эскизе нет (сознательно)
-
-- Иконок приложения (нарисовать в Xcode или добавить позже).
-- Тестов и CI.
-- Проверки на симуляторе (туннель на симуляторе работает не всегда —
-  основной тест на живом iPhone).
-
-## Как переносить конфиги на iPhone
-
-Через «Файлы»: положить `vk-profile.json` или `kz-config.json` в «На iPhone →
-VK Tunnel», затем в приложении: шестерёнка → «Загрузка конфигов» → выбрать
-файл. Логи лежат там же: «На iPhone → VK Tunnel → logs».
-
-## Границы (не нарушать)
-
-- VK-профиль на новом iPhone заработает только после того, как новый
-  публичный ключ будет добавлен пиром на сервере (как и на Android).
-- Телефонный VPN не включать владельцу без его решения; тестирование
-  подключения выполняет владелец.
-- Секреты (профили, ключи) не публиковать.
+- Исторические документы передачи (`ios/HANDOFF.md`, `ios/HANDOFF-IPHONE-FULL.md`) сохранены как архивные материалы; актуальные пути и команды приведены в этом README и `docs/ios.md`.
+- Для ручного режима без ключа публичный ключ устройства лежит в `Файлы → KZ VPN → public-key.txt`.
+- Живое тестирование VPN на iPhone выполняет владелец устройства; секреты и профили в репозиторий не добавляются.

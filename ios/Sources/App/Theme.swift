@@ -17,4 +17,10 @@ enum Theme {
     static let blueBottom = UIColor(red: 37/255, green: 99/255, blue: 235/255, alpha: 1)
     static let greenTop = UIColor(red: 52/255, green: 211/255, blue: 153/255, alpha: 1)
     static let greenBottom = UIColor(red: 14/255, green: 159/255, blue: 110/255, alpha: 1)
+    static let errorTop = UIColor(red: 127/255, green: 29/255, blue: 43/255, alpha: 1)
+    static let errorBottom = UIColor(red: 76/255, green: 17/255, blue: 25/255, alpha: 1)
+    static let errorTint = UIColor(red: 255/255, green: 115/255, blue: 123/255, alpha: 1)
+    static let warnTint = UIColor(red: 245/255, green: 158/255, blue: 11/255, alpha: 1)
+    static let purpleTop = UIColor(red: 139/255, green: 92/255, blue: 246/255, alpha: 1)
+    static let purpleBottom = UIColor(red: 109/255, green: 40/255, blue: 217/255, alpha: 1)
 }

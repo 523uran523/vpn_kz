@@ -1,0 +1,46 @@
+name: KZVpnMac
+options:
+  bundleIdPrefix: local.kzvk
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  KZVpnMac:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+    info:
+      path: Resources/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.kzvk.macos
+        PRODUCT_NAME: KZVpnMac
+        INFOPLIST_KEY_CFBundleDisplayName: KZ VPN
+    preBuildScripts:
+      - name: Build Bundled Go VPN Core (macos-kz, sing-box, kz-vk-full-transport)
+        script: |
+          VBIN="${SRCROOT}/Vendor/bin"
+          if [ ! -x "$VBIN/macos-kz" ] || [ ! -x "$VBIN/sing-box" ] || [ ! -x "$VBIN/kz-vk-full-transport" ]; then
+            make -C "${SRCROOT}/.." vendor-host
+          fi
+    postCompileScripts:
+      - name: Embed Core Binaries into Contents/MacOS
+        script: |
+          DEST="${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}"
+          mkdir -p "$DEST"
+          for name in macos-kz sing-box kz-vk-full-transport; do
+            SRC="${SRCROOT}/Vendor/bin/$name"
+            if [ -x "$SRC" ]; then
+              cp -f "$SRC" "$DEST/$name"
+              chmod +x "$DEST/$name"
+            else
+              echo "error: Missing bundled binary $SRC"
+              exit 1
+            fi
+          done

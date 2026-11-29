@@ -1,8 +1,8 @@
 # Архитектура VPN (KZ и VK)
 
-Личный проект: сервер в Казахстане (`212.19.134.251`) и три клиента —
-Windows, Android, iOS. Секреты, UUID, `vk_call_url`, профили и ключи в этот
-документ не включаются.
+Личный проект: сервер в Казахстане (`212.19.134.251`) и четыре клиента —
+Windows, Android, iOS и macOS. Секреты, UUID, `vk_call_url`, профили и ключи
+в этот документ не включаются.
 
 ## Компоненты
 
@@ -11,16 +11,20 @@ Windows, Android, iOS. Секреты, UUID, `vk_call_url`, профили и к
 - `server/vk-backend` — staging/install скрипты VK-backend (userspace
   WireGuard + TURN).
 - `transport/upstream` — модифицированный GPL-3.0 Go-транспорт, общий для
-  Windows и Android/iOS bridge.
-- `windows`, `android`, `ios` — клиентские приложения.
+  Windows, macOS и Android/iOS bridge (`libkzvk.so` / `libvkcore.a`).
+- `windows`, `android`, `ios`, `macos` — клиентские приложения с единым
+  интерфейсом `KZ VPN`.
 
 ## Режимы
 
 ### Обычный KZ VPN
 
-- Протокол: VLESS/TLS Reality через sing-box.
+- Протокол: VLESS/TLS Reality через `sing-box` 1.14+.
 - Порт сервера: TCP 443.
 - Трафик клиентов идёт напрямую к серверу, там маршрутизация выходит в интернет.
+- Для совместимости с `sing-box` 1.14+ клиенты автоматически удаляют устаревшие
+  поля `dns_mode`/`dns_address` из `tun` inbound, гарантируют удалённый DoH DNS
+  (`1.1.1.1:443`) и правила маршрута `sniff` + `hijack-dns`.
 - Ключ активации устройства создаётся сервисом регистрации; сервер добавляет
   новый KZ UUID в `/etc/sing-box/config.json`, сохраняя старые.
 
@@ -86,7 +90,10 @@ Registration: client activation key -> kzvk-enroll HTTPS:8443 -> Caddy -> 127.0.
   private_root вне релиза.
 - Android: профили шифруются в AndroidKeyStore, `no_backup`; identity и профиль
   хранятся как `identity.encrypted`, `profile.encrypted`.
-- iOS: шифрованные профили через `ProfileStore`.
+- iOS: шифрованные AES-GCM профили через `ProfileStore` (App Group, защита
+  `completeUntilFirstUserAuthentication`).
+- macOS: `~/Library/Application Support/KZVPN/` (`config.json`, `vk-profile.json`)
+  и `UserDefaults` приложения `KZ VPN.app`.
 
 ## Секреты и границы
 
@@ -101,5 +108,6 @@ Registration: client activation key -> kzvk-enroll HTTPS:8443 -> Caddy -> 127.0.
 - `docs/server.md` — службы, peers, выдача ключей.
 - `docs/windows.md` — Windows-клиент.
 - `docs/android.md` — Android-клиент.
-- `docs/ios.md` — iOS-эскиз.
-- `docs/decisions.md`, `docs/history.md`.
+- `docs/ios.md` — iOS-клиент.
+- `docs/macos.md` — macOS-клиент и CLI-обёртка.
+- `docs/decisions.md`, `docs/roadmap.md`, `docs/history.md`.

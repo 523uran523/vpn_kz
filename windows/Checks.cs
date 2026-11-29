@@ -271,7 +271,10 @@ namespace KzVpn
                 Expect(!transportJson.Contains(DeviceIdentity.PrivateKeyBase64), "transport configuration contains no device private key");
 
                 string diagnosticJson = EnrollmentSetup.BuildDiagnostic(vk);
-                VkFullProfile.Build(diagnosticJson, Path.Combine(scratch, "kz-vk-full-transport.exe"), "Ethernet", "192.168.1.1");
+                string builtFullJson = VkFullProfile.Build(diagnosticJson, Path.Combine(scratch, "kz-vk-full-transport.exe"), "Ethernet", "192.168.1.1");
+                var builtFull = ParseJson(builtFullJson);
+                var fullTun = (Dictionary<string, object>)((System.Collections.IList)builtFull["inbounds"])[0];
+                Expect(!fullTun.ContainsKey("dns_mode"), "full VK profile omits unsupported dns_mode for sing-box 1.14.1");
                 Expect(true, "diagnostic profile is accepted by the reviewed full-profile builder");
 
                 // A re-registration can issue another address, so the generated full
@@ -462,6 +465,13 @@ namespace KzVpn
                 var infoButtons = Children<Button>(main.Surface).Where(b => (b.ToolTip as string ?? "").Contains("Информация")).ToList();
                 Expect(infoButtons.Count == 0, "no duplicate info button next to the gear");
                 Expect(Children<Button>(main.Surface).Count(b => (b.ToolTip as string ?? "") == "Настройки") == 1, "single gear opens settings");
+
+                // When ClaudeWatch is off in settings, no Claude button or status remains visible on the main screen.
+                var noWatchSettings = defaults.Copy(); noWatchSettings.ClaudeWatch = false;
+                var mainNoWatch = new MainWindow(noWatchSettings, true, null);
+                var hiddenClaudeButtons = Children<Button>(mainNoWatch.Surface).Where(b => (b.ToolTip as string ?? "").Contains("Claude")).ToList();
+                Expect(hiddenClaudeButtons.All(b => b.Visibility == Visibility.Collapsed), "Claude button is collapsed when ClaudeWatch is off");
+                Expect(!Children<TextBlock>(mainNoWatch.Surface).Any(t => t.Text.IndexOf("Claude", StringComparison.OrdinalIgnoreCase) >= 0), "no Claude text shown on main screen when ClaudeWatch is off");
 
                 // ── Settings window UI ─────────────────────────────────────────
                 var settings = new SettingsWindow(defaults, true); Ui.WritePng(settings.Surface, Path.Combine(args[0], "kz-vpn-info.png"), 460, 520);

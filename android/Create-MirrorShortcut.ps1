@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $mirrorExe = Join-Path $PSScriptRoot '.tools\scrcpy-win64-v5.0.1\scrcpy.exe'
 if (-not (Test-Path -LiteralPath $mirrorExe -PathType Leaf)) { throw 'scrcpy is not installed' }
 $desktopPath = [Environment]::GetFolderPath('DesktopDirectory')

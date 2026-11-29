@@ -62,7 +62,7 @@ namespace KzVpn
                 "inbounds", new object[] {
                     Obj("type", "tun", "tag", TunTag, "interface_name", TunName,
                         "address", new[] { TunIPv4, TunIPv6 }, "mtu", 1280,
-                        "auto_route", true, "strict_route", true, "dns_mode", "hijack"),
+                        "auto_route", true, "strict_route", true),
                     Obj("type", "direct", "tag", BootstrapTag, "listen", "127.0.0.1", "listen_port", BootstrapPort),
                     Obj("type", "mixed", "tag", "vk-health", "listen", "127.0.0.1", "listen_port", HealthPort, "set_system_proxy", false)
                 },

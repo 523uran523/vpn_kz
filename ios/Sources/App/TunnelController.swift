@@ -9,6 +9,10 @@ final class TunnelController {
     private let monitor = NWPathMonitor()
     private var monitorStarted = false
 
+    private var lastRxBytes: Int64 = 0
+    private var lastTxBytes: Int64 = 0
+    private var lastSampleAt: Date?
+
     var onStatusChanged: ((NEVPNStatus) -> Void)?
     var onNetworkChanged: (() -> Void)?
 
@@ -27,13 +31,22 @@ final class TunnelController {
 
     func prepare(completion: @escaping (Bool) -> Void) {
         NETunnelProviderManager.loadAllFromPreferences { managers, _ in
-            let manager = managers?.first
-                ?? NETunnelProviderManager()
-            manager.localizedDescription = "VK Tunnel"
-            let proto = NETunnelProviderProtocol()
-            proto.providerBundleIdentifier = "local.kzvk.ios.tunnel"
-            proto.serverAddress = "VK Tunnel"
-            manager.protocolConfiguration = proto
+            let manager = managers?.first ?? NETunnelProviderManager()
+            manager.localizedDescription = "KZ VPN"
+            let existingProto = manager.protocolConfiguration as? NETunnelProviderProtocol
+            let needsConfig = existingProto?.providerBundleIdentifier != "local.kzvk.ios.tunnel"
+            if needsConfig {
+                let proto = NETunnelProviderProtocol()
+                proto.providerBundleIdentifier = "local.kzvk.ios.tunnel"
+                proto.serverAddress = "KZ VPN"
+                proto.providerConfiguration = ["mode": ProfileStore.shared.currentMode.rawValue]
+                manager.protocolConfiguration = proto
+            }
+            if !needsConfig && manager.isEnabled && self.manager != nil {
+                self.observe(manager)
+                completion(true)
+                return
+            }
             manager.isEnabled = true
             manager.saveToPreferences { error in
                 if error == nil {
@@ -56,15 +69,24 @@ final class TunnelController {
             object: manager.connection,
             queue: .main
         ) { [weak self] _ in
-            self?.onStatusChanged?(manager.connection.status)
+            guard let self = self else { return }
+            if manager.connection.status == .disconnected || manager.connection.status == .invalid {
+                self.lastRxBytes = 0
+                self.lastTxBytes = 0
+                self.lastSampleAt = nil
+            }
+            self.onStatusChanged?(manager.connection.status)
         }
     }
 
     func start(mode: TunnelMode, completion: ((Error?) -> Void)? = nil) {
         guard let manager = manager, let session = manager.connection as? NETunnelProviderSession else {
-            completion?(NSError(domain: "VKTunnel", code: -1))
+            completion?(NSError(domain: "KZVpn", code: -1))
             return
         }
+        lastRxBytes = 0
+        lastTxBytes = 0
+        lastSampleAt = nil
         manager.protocolConfiguration = protocolConfiguration(mode: mode)
         manager.saveToPreferences { error in
             guard error == nil else {
@@ -92,32 +114,52 @@ final class TunnelController {
 
     func stop() {
         manager?.connection.stopVPNTunnel()
+        lastRxBytes = 0
+        lastTxBytes = 0
+        lastSampleAt = nil
         LogStore.shared.append("stopped")
     }
 
-    func requestStats(completion: @escaping (String, Int64, Int64) -> Void) {
+    func requestStats(completion: @escaping (_ state: String, _ code: String, _ rxTotal: Int64, _ txTotal: Int64, _ rxBps: Int64, _ txBps: Int64) -> Void) {
         guard let session = manager?.connection as? NETunnelProviderSession, isActive else {
-            completion("stopped", 0, 0)
+            completion("stopped", "", 0, 0, 0, 0)
             return
         }
-        session.sendProviderMessage("status".data(using: .utf8)!) { response in
-            guard let response = response,
+        session.sendProviderMessage("status".data(using: .utf8)!) { [weak self] response in
+            guard let self = self,
+                  let response = response,
                   let json = try? JSONSerialization.jsonObject(with: response) as? [String: Any] else {
-                completion("unknown", 0, 0)
+                completion("unknown", "", 0, 0, 0, 0)
                 return
             }
-            completion(
-                json["state"] as? String ?? "unknown",
-                (json["rx"] as? NSNumber)?.int64Value ?? 0,
-                (json["tx"] as? NSNumber)?.int64Value ?? 0
-            )
+            let stateText = json["state"] as? String ?? "unknown"
+            let errCode = json["code"] as? String ?? ""
+            let rx = (json["rx"] as? NSNumber)?.int64Value ?? 0
+            let tx = (json["tx"] as? NSNumber)?.int64Value ?? 0
+
+            let now = Date()
+            var rxBps: Int64 = 0
+            var txBps: Int64 = 0
+            if let prevAt = self.lastSampleAt {
+                let dt = now.timeIntervalSince(prevAt)
+                if dt >= 0.25 {
+                    let drx = max(0, rx - self.lastRxBytes)
+                    let dtx = max(0, tx - self.lastTxBytes)
+                    rxBps = Int64(Double(drx) / dt)
+                    txBps = Int64(Double(dtx) / dt)
+                }
+            }
+            self.lastRxBytes = rx
+            self.lastTxBytes = tx
+            self.lastSampleAt = now
+            completion(stateText, errCode, rx, tx, rxBps, txBps)
         }
     }
 
     private func protocolConfiguration(mode: TunnelMode) -> NETunnelProviderProtocol {
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = "local.kzvk.ios.tunnel"
-        proto.serverAddress = "VK Tunnel"
+        proto.serverAddress = "KZ VPN"
         proto.providerConfiguration = ["mode": mode.rawValue]
         return proto
     }

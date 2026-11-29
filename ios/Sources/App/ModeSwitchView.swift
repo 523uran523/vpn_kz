@@ -1,17 +1,26 @@
 import UIKit
 
 final class ModeSwitchView: UIControl {
-    var selectedMode: TunnelMode = .vk {
+    var selectedMode: TunnelMode = .kz {
         didSet {
             updateLabels()
             if selectedMode != oldValue {
                 sendActions(for: .valueChanged)
             }
         }
-    }    var isEnabled: Bool = true { didSet { alpha = isEnabled ? 1 : 0.45 } }
+    }
+    var isEnabled: Bool = true { didSet { alpha = isEnabled ? 1 : 0.45 } }
 
-    private let vkLabel = UILabel()
+    private var kzAvailable = false
+    private var vkAvailable = false
+    private var connected = false
+
+    private let kzStack = UIStackView()
     private let kzLabel = UILabel()
+    private let kzDot = UIView()
+    private let vkStack = UIStackView()
+    private let vkLabel = UILabel()
+    private let vkDot = UIView()
     private let thumbView = UIView()
     private var thumbLeading: NSLayoutConstraint!
     private var thumbAnimator: Animator!
@@ -19,34 +28,51 @@ final class ModeSwitchView: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerRadius = 26
-        backgroundColor = Theme.rowTop
+        layer.cornerRadius = 23
+        backgroundColor = Theme.cardBottom
         layer.borderWidth = 1
-        layer.borderColor = Theme.rowStroke.cgColor
+        layer.borderColor = Theme.stroke.cgColor
 
-        thumbView.layer.cornerRadius = 20
+        thumbView.layer.cornerRadius = 19
         thumbView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(thumbView)
 
-        configure(label: vkLabel, text: "VK")
-        configure(label: kzLabel, text: "Казахстан")
+        configureSegment(stack: kzStack, label: kzLabel, dot: kzDot, title: "KZ")
+        configureSegment(stack: vkStack, label: vkLabel, dot: vkDot, title: "VK")
 
-        thumbLeading = thumbView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6)
+        thumbLeading = thumbView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 52),
-            widthAnchor.constraint(equalToConstant: 240),
+            heightAnchor.constraint(equalToConstant: 46),
             thumbLeading,
-            thumbView.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            thumbView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-            thumbView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.5, constant: -6),
-            vkLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
-            vkLabel.topAnchor.constraint(equalTo: topAnchor),
-            vkLabel.bottomAnchor.constraint(equalTo: bottomAnchor),
-            vkLabel.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.5),
-            kzLabel.leadingAnchor.constraint(equalTo: vkLabel.trailingAnchor),
-            kzLabel.topAnchor.constraint(equalTo: topAnchor),
-            kzLabel.bottomAnchor.constraint(equalTo: bottomAnchor),
-            kzLabel.trailingAnchor.constraint(equalTo: trailingAnchor)
+            thumbView.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            thumbView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            thumbView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.5, constant: -4),
+
+            kzStack.centerXAnchor.constraint(equalTo: leadingAnchor, constant: 0),
+            kzStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            vkStack.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+
+        // Replace placeholder centerX with exact half-width containers
+        for constraint in constraints where constraint.firstItem === kzStack && constraint.firstAttribute == .centerX {
+            constraint.isActive = false
+        }
+        let kzGuide = UILayoutGuide()
+        let vkGuide = UILayoutGuide()
+        addLayoutGuide(kzGuide)
+        addLayoutGuide(vkGuide)
+        NSLayoutConstraint.activate([
+            kzGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
+            kzGuide.topAnchor.constraint(equalTo: topAnchor),
+            kzGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
+            kzGuide.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.5),
+            vkGuide.leadingAnchor.constraint(equalTo: kzGuide.trailingAnchor),
+            vkGuide.trailingAnchor.constraint(equalTo: trailingAnchor),
+            vkGuide.topAnchor.constraint(equalTo: topAnchor),
+            vkGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            kzStack.centerXAnchor.constraint(equalTo: kzGuide.centerXAnchor),
+            vkStack.centerXAnchor.constraint(equalTo: vkGuide.centerXAnchor)
         ])
 
         thumbAnimator = Animator { [weak self] value in
@@ -59,30 +85,63 @@ final class ModeSwitchView: UIControl {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    private func configure(label: UILabel, text: String) {
-        label.text = text
-        label.font = .systemFont(ofSize: 14, weight: .semibold)
+    private func configureSegment(stack: UIStackView, label: UILabel, dot: UIView, title: String) {
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = 7
+        stack.isUserInteractionEnabled = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        label.text = title
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
         label.textAlignment = .center
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
+
+        dot.layer.cornerRadius = 3
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 6)
+        ])
+
+        stack.addArrangedSubview(label)
+        stack.addArrangedSubview(dot)
+        addSubview(stack)
+    }
+
+    func setAvailability(kz: Bool, vk: Bool) {
+        kzAvailable = kz
+        vkAvailable = vk
+        updateDots()
+    }
+
+    func setConnected(_ value: Bool) {
+        connected = value
+        updateDots()
+    }
+
+    private func updateDots() {
+        let kzLive = connected && selectedMode == .kz && kzAvailable
+        let vkLive = connected && selectedMode == .vk && vkAvailable
+        kzDot.backgroundColor = kzLive ? Theme.greenTop : (kzAvailable ? Theme.greenTop.withAlphaComponent(0.75) : Theme.textDim.withAlphaComponent(0.45))
+        vkDot.backgroundColor = vkLive ? Theme.greenTop : (vkAvailable ? Theme.greenTop.withAlphaComponent(0.75) : Theme.textDim.withAlphaComponent(0.45))
     }
 
     private func updateLabels() {
-        vkLabel.textColor = selectedMode == .vk ? Theme.textPrimary : Theme.textSecondary
         kzLabel.textColor = selectedMode == .kz ? Theme.textPrimary : Theme.textSecondary
-        applyThumb(progress: selectedMode == .vk ? 0 : 1)
+        vkLabel.textColor = selectedMode == .vk ? Theme.textPrimary : Theme.textSecondary
+        updateDots()
+        applyThumb(progress: selectedMode == .kz ? 0 : 1)
     }
 
     private func applyThumb(progress: CGFloat) {
-        let travel = bounds.width / 2
+        let travel = max(0, bounds.width * 0.5 - 4)
         if thumbLeading != nil {
-            thumbLeading.constant = 6 + travel * progress
+            thumbLeading.constant = 4 + travel * progress
         }
-        let active = progress < 0.5 ? Theme.blueTop : Theme.greenTop
-        let activeBottom = progress < 0.5 ? Theme.blueBottom : Theme.greenBottom
-        thumbView.backgroundColor = blend(from: Theme.rowTop, to: activeBottom, amount: 0.55)
-        thumbView.layer.borderWidth = 1
-        thumbView.layer.borderColor = active.withAlphaComponent(0.5).cgColor
+        let top = progress < 0.5 ? Theme.greenTop : Theme.blueTop
+        let bottom = progress < 0.5 ? Theme.greenBottom : Theme.blueBottom
+        thumbView.backgroundColor = blend(from: top, to: bottom, amount: 0.5)
+        thumbView.layer.borderWidth = 0
     }
 
     private func blend(from: UIColor, to: UIColor, amount: CGFloat) -> UIColor {
@@ -99,18 +158,19 @@ final class ModeSwitchView: UIControl {
     }
 
     func setSelected(_ mode: TunnelMode, animated: Bool) {
+        let target: CGFloat = mode == .kz ? 0 : 1
         if animated {
-            thumbAnimator.animate(from: thumbProgress, to: mode == .vk ? 0 : 1, duration: 0.22, easing: Animator.decelerate)
+            thumbAnimator.animate(from: thumbProgress, to: target, duration: 0.20, easing: Animator.decelerate)
         } else {
-            thumbProgress = mode == .vk ? 0 : 1
-            applyThumb(progress: thumbProgress)
+            thumbProgress = target
+            applyThumb(progress: target)
         }
         selectedMode = mode
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         if isEnabled, let touch = touches.first {
-            let mode: TunnelMode = touch.location(in: self).x < bounds.width / 2 ? .vk : .kz
+            let mode: TunnelMode = touch.location(in: self).x < bounds.width / 2 ? .kz : .vk
             setSelected(mode, animated: true)
         }
         super.touchesEnded(touches, with: event)

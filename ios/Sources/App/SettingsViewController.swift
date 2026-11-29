@@ -19,7 +19,7 @@ final class SettingsViewController: UIViewController {
 
     private func buildCard() {
         cardView.backgroundColor = Theme.cardBottom
-        cardView.layer.cornerRadius = 26
+        cardView.layer.cornerRadius = 22
         cardView.layer.borderWidth = 1
         cardView.layer.borderColor = Theme.stroke.cgColor
         cardView.translatesAutoresizingMaskIntoConstraints = false
@@ -38,7 +38,7 @@ final class SettingsViewController: UIViewController {
         cardView.addSubview(closeButton)
 
         stack.axis = .vertical
-        stack.spacing = 12
+        stack.spacing = 11
         stack.translatesAutoresizingMaskIntoConstraints = false
         cardView.addSubview(stack)
 
@@ -60,6 +60,16 @@ final class SettingsViewController: UIViewController {
     }
 
     private func buildRows() {
+        let connectRow = SettingsRowView(
+            title: "Подключение",
+            subtitle: "Ключ KZVK и ссылка звонка VK",
+            symbolName: "\u{21C4}",
+            tintTop: Theme.blueTop,
+            tintBottom: Theme.blueBottom
+        )
+        connectRow.onTap = { [weak self] in self?.openConnectDialog() }
+        stack.addArrangedSubview(connectRow)
+
         let importRow = SettingsRowView(
             title: "Загрузка конфигов",
             subtitle: "Файл JSON · режим определяется сам",
@@ -88,16 +98,125 @@ final class SettingsViewController: UIViewController {
         autoRow.attach(accessoryView: autoToggle)
         stack.addArrangedSubview(autoRow)
 
+        let benchRow = SettingsRowView(
+            title: "Проверка сети",
+            subtitle: "DNS, TCP/TLS 443, каналы и логи",
+            symbolName: "\u{26A1}",
+            tintTop: Theme.greenTop,
+            tintBottom: Theme.greenBottom
+        )
+        benchRow.onTap = { [weak self] in self?.openBenchDialog() }
+        stack.addArrangedSubview(benchRow)
+
         let logsRow = SettingsRowView(
-            title: "Логи",
-            subtitle: "Файлы \u{2192} VK Tunnel \u{2192} logs · автоочистка раз в сутки",
+            title: "Журнал событий",
+            subtitle: "Файлы \u{2192} KZ VPN \u{2192} logs",
             symbolName: "\u{2261}",
-            tintTop: Theme.blueTop,
-            tintBottom: Theme.blueBottom
+            tintTop: Theme.purpleTop,
+            tintBottom: Theme.purpleBottom
         )
         logsRow.hideChevron()
         logsRow.onTap = { [weak self] in self?.shareLogs() }
         stack.addArrangedSubview(logsRow)
+    }
+
+    private func openConnectDialog() {
+        let alert = UIAlertController(
+            title: "Подключение",
+            message: "Введите ключ KZVK и ссылку звонка VK для автоматической загрузки конфигов (или только ссылку VK для обновления)",
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.placeholder = "KZVK-XXXX-XXXX-XXXX"
+            field.text = ProfileStore.shared.enrollmentKey
+            field.autocapitalizationType = .allCharacters
+        }
+        alert.addTextField { field in
+            field.placeholder = "https://vk.com/call/join/…"
+            field.text = ProfileStore.shared.vkCallUrlOverride
+            field.keyboardType = .URL
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Активировать", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let rawKey = alert.textFields?[0].text?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+            let rawUrl = alert.textFields?[1].text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let normalizedUrl = EnrollClient.normalizeCallUrl(rawUrl)
+
+            if rawKey.isEmpty {
+                ProfileStore.shared.enrollmentKey = ""
+                ProfileStore.shared.vkCallUrlOverride = normalizedUrl
+                self.onProfilesChanged?()
+                return
+            }
+
+            guard EnrollClient.validKey(rawKey) else {
+                self.showAlert(title: "Неверный ключ", message: "Формат ключа: KZVK-XXXX-XXXX-XXXX")
+                return
+            }
+            guard EnrollClient.validCallUrl(normalizedUrl) else {
+                self.showAlert(title: "Неверная ссылка VK", message: "Укажите ссылку вида https://vk.com/call/join/...")
+                return
+            }
+            guard let devicePublicKey = ProfileStore.shared.devicePublicKey(log: LogStore.shared) else {
+                self.showAlert(title: "Ошибка ключа устройства", message: "Не удалось создать локальный ключ устройства.")
+                return
+            }
+
+            let progress = UIAlertController(title: "Регистрация устройства", message: "Получаем профили KZ и VK…", preferredStyle: .alert)
+            self.present(progress, animated: true)
+
+            EnrollClient.activate(key: rawKey, callUrl: normalizedUrl, devicePublicKey: devicePublicKey) { [weak self] result in
+                progress.dismiss(animated: true) {
+                    guard let self = self else { return }
+                    switch result {
+                    case .success(let enrolled):
+                        do {
+                            _ = try ProfileStore.shared.importProfile(data: enrolled.kzProfileData)
+                            _ = try ProfileStore.shared.importProfile(data: enrolled.vkProfileData)
+                            ProfileStore.shared.enrollmentKey = rawKey
+                            ProfileStore.shared.vkCallUrlOverride = normalizedUrl
+                            LogStore.shared.append("enrolled device address=\(enrolled.address)")
+                            self.onProfilesChanged?()
+                            let info = enrolled.address.isEmpty
+                                ? "Профили KZ и VK загружены и готовы к работе."
+                                : "Профили KZ и VK загружены (адрес: \(enrolled.address))."
+                            self.showAlert(title: "Устройство активировано", message: info)
+                        } catch {
+                            LogStore.shared.append("enroll save failed: \(error.localizedDescription)")
+                            self.showAlert(title: "Ошибка сохранения", message: "Сервер вернул некорректный профиль.")
+                        }
+                    case .failure(let err):
+                        LogStore.shared.append("enroll failed: \(err.code)")
+                        self.showAlert(title: "Регистрация не удалась", message: err.errorDescription ?? err.code)
+                    }
+                }
+            }
+        })
+        present(alert, animated: true)
+    }
+
+    private func showAlert(title: String, message: String) {
+        let box = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        box.addAction(UIAlertAction(title: "ОК", style: .default))
+        present(box, animated: true)
+    }
+
+    private func openBenchDialog() {
+        let kzReady = ProfileStore.shared.hasProfile(for: .kz) ? "Готов" : "Не загружен"
+        let vkReady = ProfileStore.shared.hasProfile(for: .vk) ? "Готов" : "Не загружен"
+        let netMode = TunnelController.shared.wifiConnected ? "Wi-Fi (рекомендуется KZ)" : "Сотовая сеть (рекомендуется VK)"
+        let message = """
+        Сеть: \(netMode)
+        Профиль KZ: \(kzReady)
+        Профиль VK: \(vkReady)
+        """
+        let alert = UIAlertController(title: "Проверка сети", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Журнал", style: .default) { [weak self] _ in
+            self?.shareLogs()
+        })
+        alert.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+        present(alert, animated: true)
     }
 
     private func pickProfile() {
@@ -132,7 +251,7 @@ extension SettingsViewController: UIDocumentPickerDelegate {
             LogStore.shared.append("import failed \(error.localizedDescription)")
             let alert = UIAlertController(
                 title: "Не удалось загрузить",
-                message: "Это не похоже на конфиг VK или Казахстана",
+                message: "Это не похоже на конфиг VK или KZ",
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "ОК", style: .default))

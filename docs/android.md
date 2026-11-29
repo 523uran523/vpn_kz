@@ -1,13 +1,13 @@
 # Android-клиент — текущая эталонная сборка
 
-Обновлено 30.10.2026. Перед работой читать `../AGENTS.md` и
+Обновлено 29.11.2026. Перед работой читать `../AGENTS.md` и
 `../PROJECT-CONTEXT.md`. **VPN на телефоне агент не включает и не проверяет.**
 
 ## Тестовое приложение 0.1.6-test (отдельно от основного)
 
 - ApplicationId `local.kzvk.android.test`, ярлык «VK Tunnel Test», arm64-v8a;
   versionCode/versionName берутся из того же манифеста, что и у основного
-  приложения (сейчас 9 / 0.1.8).
+  приложения (сейчас 10 / 0.1.9).
 - Ставится рядом с `local.kzvk.android` и не обновляет его: пакеты разные,
   ключ подписи общий development.
 - Сборка: `Android/Build.ps1 -AppId local.kzvk.android.test -Label "VK Tunnel Test"`.
@@ -77,6 +77,28 @@
   GET `/apk/vk-tunnel-v0.1.8.apk` отдаёт 16 139 359 байт с совпадающим
   SHA-256. `kzvk-enroll` и `vpn-updates` — active.
 
+## Обновление до 0.1.9 (29.11.2026)
+
+- **Защита сокетов KZ-режима.** `kz.go` теперь вызывает
+  `AutoDetectInterfaceControl` → `C.kzProtectFd(fd)`, а `jni.c` проксирует
+  вызов в `NativeBridge.protectFd` → `VkVpnService.protectFd` →
+  `VpnService.protect`. Раньше сокеты `sing-box` не исключались из туннеля,
+  что могло давать петлю маршрутизации. Хук инициализируется лениво на первом
+  JNI-вызове; собственный `JNI_OnLoad` в `jni.c` убран, потому что такой же
+  символ уже экспортирует sing-box (`common/jni/jni_android.c`) — линковка
+  падала на `duplicate symbol: JNI_OnLoad`.
+- **Санитизация TUN/DNS/route** в `kz.go`: принудительные `AutoRoute=false`,
+  `StrictRoute=false`, `GSO=false`, MTU по умолчанию 1400 и проверка
+  переданного fd.
+- **UI главного экрана:** индикаторы доступности режимов в переключателе
+  (`ModeSwitchView.setAvailability`), красная кнопка питания и текст ошибки
+  при `state=error` (`PowerButtonView.setError`, `errorMessage(code)`),
+  обновление состояния раз в 1000 мс вместо 800 мс.
+- APK: `android\Releases\0.1.9\VK-Tunnel-0.1.9-arm64.apk`; versionCode `10`,
+  versionName `0.1.9`, minSdk 26, targetSdk 35, arm64-v8a, development-подпись.
+- 0.1.9 на телефон не ставилась и на сервер обновлений не публиковалась:
+  сборка проверена только локально, установка — owner-тест.
+
 ## Установленная версия
 
 - Приложение: `VK Tunnel`, package `local.kzvk.android`.
@@ -86,6 +108,10 @@
 - APK: `android\Releases\0.1.8\VK-Tunnel-0.1.8-arm64.apk`,
   16 139 359 байт.
 - SHA256: `E67EDB6E8A310BEC94DA46A8B8D117D38EB9FA39DE0004D7DF2EB04CC44727E9`.
+- 0.1.9 (29.11.2026): APK `android\Releases\0.1.9\VK-Tunnel-0.1.9-arm64.apk`,
+  16 143 455 байт, SHA256 `E5AB6F82A3CCD8016F16F33D53689678230AA4EC0F7173F997DA4EEF4BF22EFE`,
+  versionCode `10`. development-подпись, v2/v3 signature. На телефон не
+  ставилась, на сервер не публиковалась — owner-тест.
 - APK development-signed/debuggable.
 - 0.1.8 на телефон ещё не ставилась: сборка, подпись и публикация на сервер
   выполнены, установка и проверка кнопки «Обновление» — owner-тест.
@@ -186,9 +212,10 @@ JSON schema: server, `vk_call_url`, private_key, peer_public_key, address
 - Для PowerShell-скриптов Android может требоваться PowerShell 7; не
   подменять toolchain и не запускать сборку без задачи.
 - `Android/.build` — regenerable cache; в эталонном дереве его нет.
-- Не перезаписывать `Releases/0.1.6`, `Releases/0.1.7` и `Releases/0.1.8`:
-  это immutable-артефакты. На сервере при публикации новой версии старый APK
-  того же `app_id` удаляется, поэтому там лежит только актуальный.
+- Не перезаписывать `Releases/0.1.6`, `Releases/0.1.7`, `Releases/0.1.8`
+  и `Releases/0.1.9`: это immutable-артефакты. На сервере при публикации
+  новой версии старый APK того же `app_id` удаляется, поэтому там лежит
+  только актуальный.
 
 ## scrcpy / USB
 
@@ -213,3 +240,12 @@ always-on/lockdown и поведение TECNO. Это граница owner-те
 Старая версия 0.1.1 и её 13 906 534-байтный APK описаны только в
 `HISTORY.md`; возвращать её не нужно. Текущий peer `.3` — Android, `.2` —
 Windows; `.4` зарезервирован под iPhone.
+
+## Унификация UI и оптимизация ядра (11.2026)
+
+- **Единый дизайн `KZ VPN` (`MainActivity.java` и ресурсы):** главная форма, карточки скорости (`↓ ПРИЁМ` / `↑ ПЕРЕДАЧА`), свечение кнопки под активный режим (`KZ` зелёный, `VK` синий) и уведомление `VkVpnService` приведены к общему стандарту с Windows/iOS/macOS. При выключенном «Следить за Claude» в настройках лишние кнопки истории/проверки на главном экране скрываются.
+- **Исправление режима KZ (`android/native/kz.go`):** устранена причина «подключается, но не грузит» для `sing-box 1.14+` — из `tun` inbound удаляются устаревшие `dns_mode`/`dns_address`/`auto_route`/`strict_route`/`interface_name`, из `route` удаляются `auto_detect_interface`/`default_mark`, принудительно добавляется `stack = "gvisor"`, удалённый DoH DNS (`1.1.1.1:443`) с `strategy = "ipv4_only"` и правила `sniff` + `hijack-dns`, а при `fd < 0` возвращается явная ошибка.
+- **Оптимизация сервиса и Go-ядра (`VkVpnService.java`, `runtime.go`):**
+  - В `VkVpnService` цикл опроса переведён на отменяемый `ScheduledFuture<?>` (без гонок при переключении режимов и `cleanup()`), форматирование скорости зафиксировано под `Locale.US`.
+  - В `runtime.go` перед стартом нового режима гарантированно останавливается предыдущая сессия (`stopKZ()` / `stopVKOnly()`), а `parseIpcMetrics` переписан на однопроходное сканирование через `strings.IndexByte` без ежесекундных аллокаций `split`/`map`.
+

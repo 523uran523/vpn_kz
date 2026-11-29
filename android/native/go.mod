@@ -201,6 +201,6 @@ require (
 	zombiezen.com/go/capnproto2 v2.18.2+incompatible // indirect
 )
 
-replace github.com/cacggghp/vk-turn-proxy => ../../Transport/upstream
+replace github.com/cacggghp/vk-turn-proxy => ../../transport/upstream
 
-replace github.com/showwin/speedtest-go => ../../Transport/upstream/third_party/speedtest-go
+replace github.com/showwin/speedtest-go => ../../transport/upstream/third_party/speedtest-go

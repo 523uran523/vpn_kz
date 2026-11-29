@@ -3,6 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package main
 
+/*
+extern int kzProtectFd(int fd);
+*/
+import "C"
+
 import (
 	"context"
 	"encoding/json"
@@ -40,8 +45,16 @@ func (p *kzPlatform) Initialize(networkManager adapter.NetworkManager) error {
 }
 
 func (p *kzPlatform) UsePlatformAutoDetectInterfaceControl() bool { return true }
-func (p *kzPlatform) AutoDetectInterfaceControl(fd int) error     { return nil }
-func (p *kzPlatform) UsePlatformInterface() bool                  { return true }
+func (p *kzPlatform) AutoDetectInterfaceControl(fd int) error {
+	if fd < 0 {
+		return nil
+	}
+	if C.kzProtectFd(C.int(fd)) == 0 {
+		return errors.New("protect_fd_failed")
+	}
+	return nil
+}
+func (p *kzPlatform) UsePlatformInterface() bool { return true }
 
 func (p *kzPlatform) OpenInterface(options *singtun.Options, platformOptions option.TunPlatformOptions) (singtun.Tun, error) {
 	if p.fd <= 0 {
@@ -50,7 +63,12 @@ func (p *kzPlatform) OpenInterface(options *singtun.Options, platformOptions opt
 	tunOptions := *options
 	tunOptions.Name = kzTunName
 	tunOptions.FileDescriptor = p.fd
+	tunOptions.AutoRoute = false
+	tunOptions.StrictRoute = false
 	tunOptions.GSO = false
+	if tunOptions.MTU == 0 {
+		tunOptions.MTU = 1400
+	}
 	tunInterface, err := singtun.New(tunOptions)
 	if err != nil {
 		return nil, err
@@ -135,14 +153,89 @@ func prepareKZConfig(raw string) (string, string, error) {
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return "", "", errors.New("invalid_json")
 	}
-	if _, ok := doc["inbounds"]; !ok {
+	inbounds, ok := doc["inbounds"].([]any)
+	if !ok || len(inbounds) == 0 {
 		return "", "", errors.New("missing_tun_inbound")
 	}
+	foundTun := false
+	for _, entry := range inbounds {
+		inbound, isMap := entry.(map[string]any)
+		if !isMap {
+			continue
+		}
+		if typ, _ := inbound["type"].(string); typ == "tun" {
+			foundTun = true
+			// Android VpnService owns routing, interface naming, and DNS servers.
+			// Forcing the gVisor userspace TCP/UDP stack ensures packets on the
+			// unprivileged VpnService fd are accepted cleanly across Android 11-15.
+			delete(inbound, "dns_mode")
+			delete(inbound, "dns_address")
+			delete(inbound, "auto_route")
+			delete(inbound, "strict_route")
+			delete(inbound, "interface_name")
+			inbound["stack"] = "gvisor"
+			if mtu, hasMtu := inbound["mtu"].(float64); !hasMtu || mtu <= 0 {
+				inbound["mtu"] = 1400
+			}
+		}
+	}
+	if !foundTun {
+		return "", "", errors.New("missing_tun_inbound")
+	}
+
+	// Ensure DNS servers exist so imported minimal/Windows profiles never fail DNS resolution.
+	dnsCfg, _ := doc["dns"].(map[string]any)
+	if dnsCfg == nil {
+		dnsCfg = map[string]any{}
+		doc["dns"] = dnsCfg
+	}
+	servers, _ := dnsCfg["servers"].([]any)
+	if len(servers) == 0 {
+		dnsCfg["servers"] = []any{
+			map[string]any{
+				"type":        "https",
+				"tag":         "remote-dns",
+				"server":      "1.1.1.1",
+				"server_port": 443,
+				"path":        "/dns-query",
+				"tls": map[string]any{
+					"enabled":     true,
+					"server_name": "cloudflare-dns.com",
+				},
+				"detour": "proxy",
+			},
+		}
+		dnsCfg["final"] = "remote-dns"
+		dnsCfg["strategy"] = "ipv4_only"
+	}
+
 	if route, ok := doc["route"].(map[string]any); ok {
 		delete(route, "auto_detect_interface")
 		delete(route, "default_interface")
 		delete(route, "default_network_strategy")
 		delete(route, "default_mark")
+		if rules, hasRules := route["rules"].([]any); hasRules {
+			hasSniff := false
+			for i, item := range rules {
+				rule, isRule := item.(map[string]any)
+				if !isRule {
+					continue
+				}
+				if action, _ := rule["action"].(string); action == "sniff" {
+					hasSniff = true
+				}
+				if proto, _ := rule["protocol"].(string); proto == "dns" {
+					// Legacy profiles may route DNS to direct/dns-out; convert to hijack-dns
+					// so sing-box answers tunneled DNS queries inside the gVisor stack.
+					if action, _ := rule["action"].(string); action == "" {
+						rules[i] = map[string]any{"protocol": "dns", "action": "hijack-dns"}
+					}
+				}
+			}
+			if !hasSniff {
+				route["rules"] = append([]any{map[string]any{"action": "sniff"}}, rules...)
+			}
+		}
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -186,6 +279,9 @@ func validateKZ(raw string) error {
 }
 
 func startKZ(fd int, raw string) int {
+	if fd < 0 {
+		return 1
+	}
 	cfg, clashURL, err := prepareKZConfig(raw)
 	if err != nil {
 		unix.Close(fd)
@@ -267,7 +363,9 @@ func (s *kzSession) setState(state, code string) {
 }
 
 func (s *kzSession) readTraffic(url string) {
-	client := &http.Client{Timeout: 0}
+	transport := &http.Transport{DisableKeepAlives: false, MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Timeout: 0, Transport: transport}
 	for {
 		if s.ctx.Err() != nil {
 			return

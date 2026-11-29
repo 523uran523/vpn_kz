@@ -1,14 +1,41 @@
 param(
-    [Parameter(Mandatory = $true)][string]$SingBoxSource,
-    [string]$Version = '2026.11.27.1'
+    [string]$SingBoxSource,
+    [string]$Version = '2026.11.29.1'
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d{1,9}$') { throw 'Invalid release version.' }
+$appRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+$trustedEngineHash = 'B838DE45BD0B2E6DDBED1977E4745622F7DFFAB3B293807FF4C6B1B640FED909'
+if ([string]::IsNullOrWhiteSpace($SingBoxSource)) {
+    $candidates = @(
+        (Join-Path $PSScriptRoot 'sing-box\sing-box.exe'),
+        (Join-Path $appRoot 'sing-box\sing-box.exe')
+    )
+    $relDir = Join-Path $PSScriptRoot 'releases'
+    if (Test-Path -LiteralPath $relDir) {
+        $candidates += (Get-ChildItem -LiteralPath $relDir -Directory | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'sing-box\sing-box.exe' })
+    }
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            if ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash -eq $trustedEngineHash) {
+                $SingBoxSource = $candidate
+                break
+            }
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($SingBoxSource)) {
+    throw 'Pass -SingBoxSource <path\to\sing-box.exe> matching trusted SHA256 B838DE...0909 (or place it in windows\sing-box\sing-box.exe).'
+}
 $engine = Get-Item -LiteralPath ([IO.Path]::GetFullPath($SingBoxSource)) -Force
 if ($engine.PSIsContainer -or ($engine.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'sing-box input must be a regular file.' }
-$trustedEngineHash = 'B838DE45BD0B2E6DDBED1977E4745622F7DFFAB3B293807FF4C6B1B640FED909'
 if ((Get-FileHash -LiteralPath $engine.FullName -Algorithm SHA256).Hash -ne $trustedEngineHash) { throw 'sing-box input is not the trusted engine.' }
-$appRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+if (-not (Test-Path -LiteralPath (Join-Path $appRoot 'transport\bin\kz-vk-transport.exe') -PathType Leaf)) {
+    & (Join-Path $appRoot 'transport\Build-Transport.ps1')
+}
+if (-not (Test-Path -LiteralPath (Join-Path $appRoot 'transport\bin\kz-vk-full-transport-v4.exe') -PathType Leaf)) {
+    & (Join-Path $appRoot 'transport\Build-FullV4.ps1')
+}
 $releaseRoot = Join-Path $PSScriptRoot ('releases\' + $Version)
 if (Test-Path -LiteralPath $releaseRoot) { throw 'Release already exists. Preserve it; use a new release version.' }
 New-Item -ItemType Directory -Path $releaseRoot | Out-Null

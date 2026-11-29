@@ -4,15 +4,22 @@ $vkSource = Join-Path $vkRoot 'upstream'
 $vkGo = Join-Path $vkRoot 'toolchain\go\bin\go.exe'
 $vkOutput = Join-Path $vkRoot 'bin'
 $vkExpectedCommit = 'a13e19e10488f13c4d0bde63a14957e31a5c1acd'
-if ((& git -C $vkSource rev-parse HEAD).Trim() -ne $vkExpectedCommit) { throw 'Unexpected upstream commit.' }
-if (-not (Test-Path -LiteralPath $vkGo -PathType Leaf)) { throw 'Verified portable Go toolchain is missing.' }
-$env:GOTOOLCHAIN = 'local'
+if (Test-Path -LiteralPath (Join-Path $vkSource '.git')) {
+    if ((& git -C $vkSource rev-parse HEAD).Trim() -ne $vkExpectedCommit) { throw 'Unexpected upstream commit.' }
+}
+if (-not (Test-Path -LiteralPath $vkGo -PathType Leaf)) {
+    $sysGo = Get-Command go -ErrorAction SilentlyContinue
+    if (-not $sysGo) { throw 'Go compiler not found (neither transport\toolchain\go\bin\go.exe nor go in PATH).' }
+    $vkGo = $sysGo.Source
+} else {
+    $env:GOTOOLCHAIN = 'local'
+    $env:GOCACHE = Join-Path $vkRoot 'cache\build'
+    $env:GOPATH = Join-Path $vkRoot 'cache\gopath'
+    $env:GOMODCACHE = Join-Path $vkRoot 'cache\modules'
+    # Build/test only with dependencies previously fetched and verified by Go.
+    $env:GOPROXY = 'off'
+}
 $env:CGO_ENABLED = '0'
-$env:GOCACHE = Join-Path $vkRoot 'cache\build'
-$env:GOPATH = Join-Path $vkRoot 'cache\gopath'
-$env:GOMODCACHE = Join-Path $vkRoot 'cache\modules'
-# Build/test only with dependencies previously fetched and verified by Go.
-$env:GOPROXY = 'off'
 New-Item -ItemType Directory -Path $vkOutput -Force | Out-Null
 Push-Location $vkSource
 try {

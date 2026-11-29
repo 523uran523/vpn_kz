@@ -25,7 +25,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.kzvk.ios
         PRODUCT_NAME: VKTunnel
-        INFOPLIST_KEY_CFBundleDisplayName: VK Tunnel
+        INFOPLIST_KEY_CFBundleDisplayName: KZ VPN
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Shared/VKCore-Bridging-Header.h
         HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Bridge"
         LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Bridge"
@@ -53,3 +53,11 @@ targets:
         LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Bridge"
         OTHER_LDFLAGS: "$(inherited) -lvkcore"
         ENABLE_BITCODE: NO
+    preBuildScripts:
+      - name: Build Go VPN Core (sing-box + VK transport)
+        script: |
+          if [ ! -f "${SRCROOT}/Bridge/libvkcore.a" ]; then
+            /bin/bash "${SRCROOT}/build-core.sh"
+          fi
+        outputFiles:
+          - $(SRCROOT)/Bridge/libvkcore.a

@@ -1,0 +1,9 @@
+{
+    "upstream":  "https://github.com/anton48/vk-turn-proxy-ios",
+    "commit":  "a13e19e10488f13c4d0bde63a14957e31a5c1acd",
+    "local_changes":  "pkg/proxy manual authentication safety adapter; cmd/kz-vk-transport loopback helper",
+    "go":  "go version go1.26.9 windows/amd64",
+    "executable_sha256":  "58B420D4206E10246C1075145B0FFE024351BA06E4089ADA11CE760F8D839457",
+    "license":  "GPL-3.0; matching modified source retained in ../upstream with LICENSE",
+    "verification":  "Offline unit tests only. No VK connection, TUN, routes, firewall, or VPN process changed."
+}

@@ -25,67 +25,55 @@
 
 ## 2. Windows-клиент
 
-Главные недоделки (`windows/ConnectionWindow.cs`):
-- Скрыть/заблокировать форму ключа-ссылки, если `EnrollClient.HasProfiles`; сейчас зависит от `Loaded`.
-- Если запись профилей не удалась, всё равно показывать статус ошибки, а не только успех.
-- Переходить в «зарегистрировано» явно и показывать badge.
-- Делать unavailable `activate`, `site`, `download`, `savePaths` в `preview`/`running`/enrolled состоянии, а не просто `return`/notice.
-- Авто-вставка downloaded config copies в пути (или явная кнопка без ручного поиска).
-- Общие сообщения ошибок конкретизировать (`device_key_file`, `key_expired`, `network_error`).
-- Проверять не только существование `kz-profile.json/vk-profile.json`, но и их JSON/структуру.
-- Обновить UI-документы `windows/HANDOFF-WINDOWS-UI.md`, `WINDOWS-UI-STATUS.md` под новые пути и реальное состояние.
+Сделано:
+- Исправлены пути, разбор `dns` в `vk-profile.json`, запуск режима `VK` и фильтр WMI `Win32_IP4RouteTable WHERE InterfaceIndex = ...`.
+- Убран лишний UI и фоновый опрос Claude, когда `ClaudeWatch` отключён.
+- Актуализированы офлайн-проверки `windows\Check.ps1` и сборка через `Build.ps1`.
 
-Сделано/проверено:
-- Paths fixed, offline checks 173 PASS, build/check works.
+Остаётся на проверку владельцу / развитие:
+- Проверить переключение `KZ ↔ VK` на живом канале и упаковать новый релиз через `Build-Release.ps1`.
+- В `ConnectionWindow.cs` дополнительно конкретизировать редкие тексты ошибок (`device_key_file`, `key_expired`) и блокировать кнопки во время сохранения.
 
 ## 3. Android
 
-Оптимизации/недоделки:
-- Оптимизировать границу Java/Go (меньше копирований пакетов, повторное использование buffers).
-- Увеличить/настроить буферы и каналы VpnService/native layer.
-- Tun MTU/TTL/keepalive перепроверить на реальных сетях.
-- Split-routing: исключать тяжёлые/локальные сервисы (частично уже исключены).
-- DNS разгрузить, кэшировать, не делать лишних remote lookup.
-- Снизить логи до warn/info, убрать noisy logging.
-- Prewarm/переиспользовать `VpnService` buffers и notification.
-- Улучшить проверенный статус профиля: JSON/schema, версия, целостность.
-- Тест на живом телефоне по-прежнему выполняет владелец.
+Сделано:
+- Дизайн, карточки скорости и заголовок уведомлений приведены к единому стандарту `KZ VPN`; лишние кнопки Claude скрываются при отключении в настройках.
+- Исправлен режим `KZ` в `kz.go` под `sing-box 1.14+` (`gVisor`, DoH DNS, `sniff` + `hijack-dns`, чистка устаревших полей `tun`/`route`).
+- Оптимизированы `VkVpnService` (`ScheduledFuture`, `Locale.US`) и `runtime.go` (остановка прошлой сессии при переключении, `parseIpcMetrics` без аллокаций).
 
-Статус: release 0.1.7, build `-SkipNative` проходит, server unittest 14 OK.
+Остаётся (граница owner-теста и оптимизаций):
+- Проверить оба режима (`KZ` на Wi-Fi и `VK` на LTE/5G) на физическом Android-устройстве.
+- Дальнейшее снижение накладных расходов на границе JNI/Go (batching `writePacket`).
 
 ## 4. iOS
 
-Недоделки:
-- Портировать `runtime.go` и `kz.go` на iOS packet flow.
-- Реально реализовать мост `VKCore -> packetFlow`.
-- Тестирование на живом iPhone: оба режима, автопереключение, загрузка профилей.
-- Bundle IDs/signing, иконки, CI.
-- Не считать эскиз рабочим VPN.
+Сделано:
+- Реализован UI (`VKTunnel`) и `PacketTunnelProvider` на Swift + общее Go-ядро (`android/native/*_apple.go`) для обоих режимов (`VK` + `KZ`).
+- Добавлены `ios/Bridge/libvkcore.h` и `ios/build-core.sh`.
+- Устранены критические баги в bridge: нуль-терминированные `withCString` в `VKCore.swift`, безопасный поиск `utun` fd (`KZFindUtunFd`), `NSLock` + `completeUntilFirstUserAuthentication` в `ProfileStore.swift`, корректный переход из `.connecting` и остановка старых сессий.
+
+Остаётся (требуется macOS + Apple Developer):
+- Собрать `libvkcore.a` (`./ios/build-core.sh`), сгенерировать `VKTunnel.xcodeproj` через `xcodegen generate` и подписать обе цели на Mac.
+- Провести живое тестирование `KZ`/`VK` и автопереключения на физическом iPhone; добавить иконку приложения.
 
 ## 5. macOS
 
-Недоделки:
-- Сейчас простой Go-wrapper вокруг `sing-box`: нет GUI, installer, autostart, profile storage и validation.
-- Нужна поддержка signing/notarization, packaging (`.pkg`/`.dmg`).
-- Проверка путей `/opt/homebrew/bin/sing-box` и daemon lifecycle.
-- Консольный wrapper проверен сборкой, но e2e не запускался.
+Сделано:
+- `macos-kz`: поддержка обоих режимов — `KZ` (`sing-box` с санитизацией) и `VK` (`kz-vk-full-transport` с автогенерацией валидного `transport.json`, проверкой `check -config` и стримингом JSON-событий в `/status`), расширены unit-тесты `macos/main_test.go`.
+- `macos/App`: нативный AppKit-интерфейс `KZ VPN.app` + лист настроек `SettingsSheetController` (Подключение, импорт JSON с нормализацией `vk.ru`, `Следить за Claude`, проверка `TCP 443` / `HTTPS 8443`).
+
+Остаётся (требуется macOS):
+- Запустить `make -C macos check && make -C macos` и собрать `KZVpnMac.xcodeproj` через `xcodegen generate`.
+- Настроить подпись/нотаризацию Apple Developer и упаковку (`.dmg` / `.pkg`) или автозапуск helper (`SMAppService`/LaunchDaemon).
 
 ## 6. Документация и структура
 
-Устаревшие/переходные материалы на проверку/очистку:
-- `HANDOFF-RESTRUCTURE.md` — исходное задание, частично историческое.
-- `RESTRUCTURE-STATUS.md` — snapshot середины реструктуризации, обновлять или архивировать.
-- `PROJECT-CONTEXT.md` — частично superseded by `README.md`, но AGENTS его упоминает.
-- `ios/HANDOFF*.md`, `ios/README.md` — ссылки на старые пути `VPS-Control`.
-- `windows/HANDOFF-WINDOWS-UI.md`, `windows/WINDOWS-UI-STATUS.md` — старые пути/состояние.
-- `docs/history.md` допускает исторические упоминания `VPS-Control` намеренно.
-- `docs/server.md` теперь описывает speed tuning, его нужно сверять с фактическим сервером.
+Приведено в порядок:
+- Обновлены `README.md`, `PROJECT-CONTEXT.md`, `ios/README.md`, `macos/README.md`, `docs/architecture.md`, `docs/windows.md`, `docs/android.md`, `docs/ios.md`, `docs/decisions.md`, `docs/roadmap.md`, добавлен `docs/macos.md`.
+- Исторические документы (`HANDOFF*.md`, `WINDOWS-UI-STATUS.md`, `RESTRUCTURE-STATUS.md`, `docs/history.md`) оставлены как архивная справка и явно помечены таковыми.
 
-Рекомендация: не удалять handoff-файлы сразу; сначала перенести/обновить ссылки, затем, после подтверждения релиза, заархивировать устаревшие MD или перечислить их в `docs/history.md`.
+## 7. Следующий шаг на машинах сборки
 
-## 7. Следующий безопасный шаг
-
-1. Выбрать один target: either `Windows ConnectionWindow`, `Android tuning`, or `docs cleanup`.
-2. Если серверный change — использовать `server/kz-speed-tuning.sh` и backup.
-3. Один эксперимент на одном устройстве, проверить speed/latency/retransmits.
-4. Коммит/релиз только после прохождения проверок.
+1. Windows: выполнить `powershell -ExecutionPolicy Bypass -File windows\Check.ps1` и `windows\Build.ps1`.
+2. Android: выполнить `android\Build.ps1` и протестировать на телефоне владельцем.
+3. macOS / iOS: на Mac запустить `make -C macos check && make -C macos`, `./ios/build-core.sh` и `xcodegen generate`.

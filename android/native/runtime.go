@@ -52,8 +52,10 @@ func main() {}
 
 func startTunnel(fd int, raw string, mode string) int {
 	if strings.EqualFold(strings.TrimSpace(mode), "KZ") {
+		stopVKOnly()
 		return startKZ(fd, raw)
 	}
+	stopKZ()
 	p, err := parseProfile(raw)
 	if err != nil {
 		unix.Close(fd)
@@ -177,8 +179,7 @@ func (s *session) run(fd int, cfg profile) {
 				s.setState("error", "wireguard_failed")
 				return
 			}
-			values := parseIpcMetrics(ipc)
-			hs := values["last_handshake_time_sec"]
+			hs, txB, rxB := parseIpcMetrics(ipc)
 			age := int64(-1)
 			if hs > 0 {
 				seenHandshake = true
@@ -195,28 +196,40 @@ func (s *session) run(fd int, cfg profile) {
 				return
 			}
 			s.mu.Lock()
-			s.status = publicStatus{State: state, ActiveConnections: ps.ActiveConns, TxBytes: values["tx_bytes"], RxBytes: values["rx_bytes"], HandshakeAge: age}
+			s.status = publicStatus{State: state, ActiveConnections: ps.ActiveConns, TxBytes: txB, RxBytes: rxB, HandshakeAge: age}
 			s.mu.Unlock()
 		}
 	}
 }
 
-func parseIpcMetrics(ipc string) map[string]int64 {
-	out := make(map[string]int64)
-	for _, line := range strings.Split(ipc, "\n") {
-		kv := strings.SplitN(line, "=", 2)
-		if len(kv) != 2 {
+func parseIpcMetrics(ipc string) (lastHandshake, txBytes, rxBytes int64) {
+	rest := ipc
+	for len(rest) > 0 {
+		line := rest
+		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+			line = rest[:nl]
+			rest = rest[nl+1:]
+		} else {
+			rest = ""
+		}
+		eq := strings.IndexByte(line, '=')
+		if eq <= 0 {
 			continue
 		}
-		if kv[0] == "last_handshake_time_sec" || kv[0] == "tx_bytes" || kv[0] == "rx_bytes" {
-			out[kv[0]], _ = strconv.ParseInt(kv[1], 10, 64)
+		k, v := line[:eq], line[eq+1:]
+		switch k {
+		case "last_handshake_time_sec":
+			lastHandshake, _ = strconv.ParseInt(v, 10, 64)
+		case "tx_bytes":
+			txBytes, _ = strconv.ParseInt(v, 10, 64)
+		case "rx_bytes":
+			rxBytes, _ = strconv.ParseInt(v, 10, 64)
 		}
 	}
-	return out
+	return lastHandshake, txBytes, rxBytes
 }
 
-func stopTunnel() {
-	stopKZ()
+func stopVKOnly() {
 	runtimeMu.Lock()
 	s := current
 	runtimeMu.Unlock()
@@ -225,6 +238,11 @@ func stopTunnel() {
 	}
 	s.cancel()
 	<-s.done
+}
+
+func stopTunnel() {
+	stopKZ()
+	stopVKOnly()
 }
 
 func tunnelStatus() string {

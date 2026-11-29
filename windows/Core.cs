@@ -59,12 +59,15 @@ namespace KzVpn
                 result.State = unknown || matched > 1 ? Tunnel.Unknown : matched == 0 ? Tunnel.Off : ActiveTun() != null ? Tunnel.On : Tunnel.Unknown;
             }
             catch { result.State = Tunnel.Unknown; }
-            try
+            if (result.ClaudeWatch)
             {
-                foreach (Process process in Process.GetProcessesByName("claude")) using (process)
-                    try { if (!process.HasExited) result.ClaudeCount++; } catch { result.ClaudeUnknown = true; }
+                try
+                {
+                    foreach (Process process in Process.GetProcessesByName("claude")) using (process)
+                        try { if (!process.HasExited) result.ClaudeCount++; } catch { result.ClaudeUnknown = true; }
+                }
+                catch { result.ClaudeUnknown = true; }
             }
-            catch { result.ClaudeUnknown = true; }
             return result;
         }
         internal static NetworkInterface ActiveTun()

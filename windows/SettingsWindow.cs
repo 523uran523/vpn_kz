@@ -73,7 +73,7 @@ namespace KzVpn
         private string WatchDetail()
         {
             if (preview) return "В просмотре ничего не меняется";
-            return original.ClaudeWatch ? "Кнопка Claude активна" : "Слежение выключено · кнопка Claude неактивна";
+            return original.ClaudeWatch ? "Кнопка Claude показана на главном экране" : "Слежение выключено · кнопка скрыта с главного экрана";
         }
 
         private void WatchChanged()
@@ -86,7 +86,7 @@ namespace KzVpn
                 return;
             }
             if (!wanted && !Notice.Show(this, "Выключить слежение за Claude?",
-                "Claude больше не будет ограничиваться этим приложением. Кнопка Claude станет неактивной, уже установленные правила блокировки не удаляются.", true, true))
+                "Claude больше не будет ограничиваться этим приложением, а кнопка Claude скроется с главного экрана. Уже установленные правила блокировки не удаляются.", true, true))
             { suppressWatch = true; watchToggle.SetSilently(true); suppressWatch = false; return; }
             original.ClaudeWatch = wanted;
             try { original.Save(Settings.StorePath); }
