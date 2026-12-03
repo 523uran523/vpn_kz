@@ -135,3 +135,12 @@ release-артефакты и macOS-handoff удалены 19.10.2026; не ис
 ## Второй сервер для APK/тестов (TecnoServer)
 
 См. [docs/tecno-server.md](docs/tecno-server.md).
+
+## Раздача macOS-клиента
+
+С 28.11.2026 на `.251` лежит `/var/www/downloads/kz-vpn.dmg` (root, 0644) —
+приложение «KZ VPN» для Mac. Его отдаёт существующий блок Caddy
+`handle /downloads/*` сайта tribes (без листинга, рядом с `tribes.apk`):
+<https://tribes.212-19-134-251.sslip.io:8443/downloads/kz-vpn.dmg>.
+Конфиг Caddy и службы при этом не менялись. Как обновить файл — в
+[macos/README.md](../macos/README.md), раздел «Раздача готового приложения».

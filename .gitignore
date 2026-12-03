@@ -61,6 +61,7 @@ transport/upstream/.git-upstream-history/
 
 # --- OS / editor noise ---
 Thumbs.db
+.DS_Store
 Desktop.ini
 *.lnk
 

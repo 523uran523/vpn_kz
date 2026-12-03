@@ -1,6 +1,6 @@
 {
   "log": {
-    "level": "info",
+    "level": "warn",
     "timestamp": true
   },
   "dns": {
@@ -29,24 +29,13 @@
         "172.19.0.1/30",
         "fdfe:dcba:9876::1/126"
       ],
-      "mtu": 1500,
+      "mtu": 1400,
       "dns_mode": "hijack",
       "dns_address": [
         "172.19.0.2",
         "fdfe:dcba:9876::2"
       ],
-      "auto_route": true,
-      "strict_route": true,
-      "route_exclude_address": [
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "127.0.0.0/8",
-        "169.254.0.0/16",
-        "::1/128",
-        "fc00::/7",
-        "fe80::/10"
-      ]
+      "auto_route": true
     }
   ],
   "outbounds": [
@@ -66,8 +55,8 @@
         },
         "reality": {
           "enabled": true,
-      "public_key": "REPLACE_WITH_REALITY_PUBLIC_KEY",
-      "short_id": "REPLACE_WITH_SHORT_ID"
+          "public_key": "REPLACE_WITH_REALITY_PUBLIC_KEY",
+          "short_id": "REPLACE_WITH_SHORT_ID"
         }
       }
     },
@@ -84,6 +73,13 @@
       {
         "protocol": "dns",
         "action": "hijack-dns"
+      },
+      {
+        "ip_cidr": [
+          "212.19.134.251/32"
+        ],
+        "action": "route",
+        "outbound": "direct"
       },
       {
         "ip_is_private": true,
